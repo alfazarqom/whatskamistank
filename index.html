@@ -31,6 +31,9 @@
   <aside class="sidebar">
     <header class="h-16 px-4 flex items-center justify-between bg-[#f0f2f5]">
       <div class="flex items-center gap-3"><img src="./icon.svg" class="w-10 h-10" alt=""><div><div class="font-semibold">WhatsMistank</div><div class="text-xs text-[#667781]">WhatsApp Inbox</div></div></div>
+      <button id="push-notifications" class="icon-btn" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">
+        <svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+      </button>
       <button id="refresh" class="icon-btn" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>
     </header>
     <div class="p-3 border-b border-[#e9edef]"><div class="bg-[#f0f2f5] rounded-lg px-3 flex items-center gap-3"><svg viewBox="0 0 24 24" width="18" fill="none" stroke="#667781" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="search" class="w-full bg-transparent py-2.5 outline-none text-sm" placeholder="Cari atau mulai chat" aria-label="Cari chat"></div></div>
@@ -58,9 +61,59 @@
   const SUPABASE_URL = "https://mvwflakurihhakdrlteg.supabase.co";
   const SUPABASE_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
   const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
+  const PUSH_URL = SUPABASE_URL + "/functions/v1/whatsmistank-push";
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = (id) => document.getElementById(id);
   const state = { messages: [], selected: null, search: "" };
+  let serviceWorkerRegistration = null;
+  function updatePushButton(active) {
+    const button = $("push-notifications");
+    button.title = active ? "Notifikasi aktif" : "Aktifkan notifikasi";
+    button.setAttribute("aria-label", button.title);
+    button.style.color = active ? "#00a884" : "";
+  }
+  function base64UrlToUint8Array(value) {
+    const padding = "=".repeat((4 - value.length % 4) % 4);
+    const raw = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  }
+  async function savePushSubscription(subscription) {
+    const response = await fetch(PUSH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY },
+      body: JSON.stringify({ action: "subscribe", subscription: subscription.toJSON() })
+    });
+    if (!response.ok) throw new Error("Tidak dapat menyimpan langganan notifikasi");
+  }
+  async function enablePushNotifications() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      toast("Push Notification tidak didukung browser ini");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        toast("Izin notifikasi belum diberikan");
+        return;
+      }
+      const registration = serviceWorkerRegistration || await navigator.serviceWorker.ready;
+      const configResponse = await fetch(PUSH_URL, { headers: { "apikey": SUPABASE_KEY } });
+      const config = await configResponse.json();
+      if (!configResponse.ok || !config.publicKey) throw new Error("Konfigurasi Push belum tersedia");
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: base64UrlToUint8Array(config.publicKey)
+        });
+      }
+      await savePushSubscription(subscription);
+      updatePushButton(true);
+      toast("Notifikasi WhatsMistank berhasil diaktifkan");
+    } catch (error) {
+      toast(error.message || "Gagal mengaktifkan notifikasi");
+    }
+  }
   const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const initials = (s) => (s || "?").replace(/\D/g,"").slice(-2) || (s || "?").slice(0,1).toUpperCase();
   const time = (s) => { const d=new Date(s); return Number.isNaN(+d) ? "" : d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}); };
@@ -101,7 +154,10 @@
     const {data,error}=await client.from("whatsmistank_messages").select("*").order("created_at",{ascending:true}).limit(2000);
     if(error){$("connection").textContent="Gagal terhubung";toast("Tidak dapat memuat inbox: "+error.message);return;}
     state.messages=data||[]; $("connection").textContent="Terhubung"; renderList(); renderMessages();
+    const requestedPhone = new URLSearchParams(location.search).get("chat");
+    if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
   }
+  $("push-notifications").addEventListener("click", enablePushNotifications);
   $("search").addEventListener("input",e=>{state.search=e.target.value;renderList();});
   $("refresh").addEventListener("click",loadMessages);
   $("back").addEventListener("click",()=>$("app").classList.remove("chat-open"));
@@ -119,7 +175,17 @@
     const row=payload.new; if(row?.id){const i=state.messages.findIndex(m=>m.id===row.id);if(i>=0)state.messages[i]=row;else state.messages.push(row);renderList();renderMessages();}
   }).subscribe(status=>{if(status==="SUBSCRIBED")$("connection").textContent="Realtime aktif";});
   loadMessages();
-  if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./service-worker.js").then(async registration => {
+      serviceWorkerRegistration = registration;
+      if ("Notification" in window && Notification.permission === "granted") {
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription) {
+          try { await savePushSubscription(subscription); updatePushButton(true); } catch {}
+        }
+      }
+    }).catch(() => {});
+  }
 })();
 </script>
 </body>
