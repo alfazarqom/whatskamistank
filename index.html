@@ -240,7 +240,50 @@
     $("message-input").disabled=!state.selected; $("send").disabled=!state.selected;
     $("message-input").placeholder=state.selected?"Ketik pesan":"Pilih percakapan terlebih dahulu";
   }
-  function selectChat(phone){ state.selected=phone; $("app").classList.add("chat-open","conversation-active"); renderList(); renderMessages(); $("message-input").focus(); }
+  const HISTORY_MARKER = "whatsmistank";
+  function applyRoute(route, phone) {
+    if (route === "conversation" && !phone) route = "chat-list";
+    if (route === "conversation") state.selected = phone;
+    const app = $("app");
+    app.classList.toggle("settings-open", route === "setting");
+    app.classList.toggle("chat-open", route === "conversation");
+    app.classList.toggle("conversation-active", route === "conversation");
+    $("nav-chat").classList.toggle("active", route !== "setting");
+    $("nav-chat").toggleAttribute("aria-current", route !== "setting");
+    $("nav-setting").classList.toggle("active", route === "setting");
+    if (route === "setting") $("nav-setting").setAttribute("aria-current", "page");
+    else $("nav-setting").removeAttribute("aria-current");
+    if (route === "conversation") {
+      renderList();
+      renderMessages();
+    } else if (route === "setting") {
+      updateInstallStatus();
+    }
+  }
+  function navigate(route, phone = state.selected) {
+    const current = history.state;
+    const nextPhone = route === "conversation" ? phone : null;
+    if (current?.app === HISTORY_MARKER && current.route === route && (current.phone || null) === nextPhone) return;
+    history.pushState({ app: HISTORY_MARKER, route, phone: nextPhone }, "", location.href);
+    applyRoute(route, nextPhone);
+  }
+  function handleSystemBack(event) {
+    const previous = event.state;
+    if (previous?.app === HISTORY_MARKER) applyRoute(previous.route, previous.phone);
+  }
+  const restoredRoute = history.state?.app === HISTORY_MARKER ? history.state : null;
+  const initialRoute = restoredRoute?.route || "chat-list";
+  history.replaceState(
+    { app: HISTORY_MARKER, route: initialRoute, phone: restoredRoute?.phone || null },
+    "",
+    location.href
+  );
+  window.addEventListener("popstate", handleSystemBack);
+  if (restoredRoute) applyRoute(initialRoute, restoredRoute.phone);
+  function selectChat(phone) {
+    navigate("conversation", phone);
+    $("message-input").focus();
+  }
   async function loadMessages(){
     $("connection").textContent="Memuat pesan…";
     const {data,error}=await client.from("whatsmistank_messages").select("*").order("created_at",{ascending:true}).limit(2000);
@@ -250,17 +293,8 @@
     if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
   }
   $("push-notifications").addEventListener("click", enablePushNotifications);
-  $("nav-chat").addEventListener("click", () => {
-    $("app").classList.remove("settings-open", "chat-open", "conversation-active");
-    $("nav-chat").classList.add("active"); $("nav-chat").setAttribute("aria-current", "page");
-    $("nav-setting").classList.remove("active"); $("nav-setting").removeAttribute("aria-current");
-  });
-  $("nav-setting").addEventListener("click", () => {
-    $("app").classList.remove("chat-open", "conversation-active"); $("app").classList.add("settings-open");
-    $("nav-setting").classList.add("active"); $("nav-setting").setAttribute("aria-current", "page");
-    $("nav-chat").classList.remove("active"); $("nav-chat").removeAttribute("aria-current");
-    updateInstallStatus();
-  });
+  $("nav-chat").addEventListener("click", () => navigate("chat-list", null));
+  $("nav-setting").addEventListener("click", () => navigate("setting", null));
   $("install-app").addEventListener("click", async () => {
     if (!deferredInstallPrompt) {
       toast("Opsi instalasi belum tersedia. Gunakan menu browser untuk Install app.");
@@ -279,7 +313,10 @@
   updateInstallStatus();
   $("search").addEventListener("input",e=>{state.search=e.target.value;renderList();});
   $("refresh").addEventListener("click",loadMessages);
-  $("back").addEventListener("click",()=>{ $("app").classList.remove("chat-open","conversation-active"); });
+  $("back").addEventListener("click", () => {
+    if (history.state?.app === HISTORY_MARKER && history.state.route === "conversation") history.back();
+    else navigate("chat-list", null);
+  });
   $("composer").addEventListener("submit",async e=>{
     e.preventDefault(); const text=$("message-input").value.trim(); if(!text||!state.selected)return;
     $("send").disabled=true;
