@@ -24,7 +24,13 @@
     .setting-page{display:none;flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;background:#f7f8fa;padding:24px}
     .setting-card{max-width:680px;margin:0 auto 16px;background:#fff;border:1px solid #e9edef;border-radius:14px;padding:18px}
     .bottom-container{display:flex;flex-direction:column;flex-shrink:0;background:#fff}
-    .chat-composer{display:none;min-height:68px;padding:12px 12px;background:#f0f2f5;align-items:center;gap:12px}
+    .chat-composer{display:none;min-height:68px;padding:12px 12px;background:#f0f2f5;align-items:center;gap:10px}
+    .image-compose-preview{display:none;align-items:center;gap:10px;padding:8px 14px;background:#f0f2f5;border-bottom:1px solid #e9edef}
+    .image-compose-preview:not([hidden]){display:flex}
+    .image-compose-preview img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+    .image-compose-preview-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#54656f}
+    .composer-attach{width:40px;height:40px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;color:#54656f}
+    .composer-attach:hover{background:#e4e7e9}
     .app.conversation-active .chat-composer{display:flex}
     .bottom-action{display:flex;flex-shrink:0;gap:8px;padding:8px 12px;border-top:1px solid #e9edef;background:#fff}
     .bottom-action[hidden]{display:none}
@@ -120,7 +126,14 @@
   </div>
   </div>
   <div id="bottom-container" class="bottom-container">
+    <div id="image-compose-preview" class="image-compose-preview" hidden>
+      <img id="image-compose-thumbnail" alt="Preview gambar">
+      <span id="image-compose-name" class="image-compose-preview-name"></span>
+      <button id="image-compose-remove" type="button" class="icon-btn" aria-label="Hapus gambar" title="Hapus gambar">×</button>
+    </div>
     <form id="composer" class="chat-composer">
+      <input id="image-input" type="file" accept="image/jpeg,image/png" hidden>
+      <button id="attach-image" type="button" class="composer-attach" aria-label="Pilih gambar" title="Pilih gambar" disabled><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.65l-9.2 9.19a2 2 0 0 1-2.82-2.82l8.49-8.48"/></svg></button>
       <input id="message-input" class="flex-1 min-w-0 rounded-lg bg-white px-4 py-3 outline-none text-sm" placeholder="Pilih percakapan terlebih dahulu" autocomplete="off" disabled>
       <button id="send" class="w-11 h-11 rounded-full bg-[#00a884] text-white grid place-items-center disabled:opacity-40" aria-label="Kirim" disabled><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
     </form>
@@ -143,6 +156,9 @@
   const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
   const PUSH_URL = SUPABASE_URL + "/functions/v1/whatsmistank-push";
   const MEDIA_URL = SUPABASE_URL + "/functions/v1/whatsmistank-media";
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  let selectedImage = null;
+  let selectedImagePreviewUrl = null;
   const $ = (id) => document.getElementById(id);
   const dependencyErrors = window.__whatsmistankDependencyErrors || [];
   if (!window.supabase?.createClient) {
@@ -389,8 +405,8 @@
       bubble.append(meta); wrap.append(bubble); $("messages").append(wrap);
     }
     $("messages").scrollTop=$("messages").scrollHeight;
-    $("message-input").disabled=!state.selected; $("send").disabled=!state.selected;
-    $("message-input").placeholder=state.selected?"Ketik pesan":"Pilih percakapan terlebih dahulu";
+    $("message-input").disabled=!state.selected; $("send").disabled=!state.selected; $("attach-image").disabled=!state.selected;
+    $("message-input").placeholder=state.selected?"Ketik pesan atau caption":"Pilih percakapan terlebih dahulu";
   }
   const HISTORY_MARKER = "whatsmistank";
   function renderBottomAction(route) {
@@ -499,15 +515,61 @@
     if (history.state?.app === HISTORY_MARKER && history.state.route === "conversation") history.back();
     else navigate("chat-list", null);
   });
+  function clearSelectedImage() {
+    selectedImage = null;
+    if (selectedImagePreviewUrl) URL.revokeObjectURL(selectedImagePreviewUrl);
+    selectedImagePreviewUrl = null;
+    $("image-input").value = "";
+    $("image-compose-thumbnail").removeAttribute("src");
+    $("image-compose-name").textContent = "";
+    $("image-compose-preview").hidden = true;
+    $("send").disabled = !state.selected;
+  }
+  $("attach-image").addEventListener("click", () => $("image-input").click());
+  $("image-input").addEventListener("change", () => {
+    const file = $("image-input").files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png"].includes(file.type.toLowerCase())) {
+      clearSelectedImage(); toast("Pilih gambar JPEG atau PNG"); return;
+    }
+    if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+      clearSelectedImage(); toast("Ukuran gambar maksimal 5 MB"); return;
+    }
+    if (selectedImagePreviewUrl) URL.revokeObjectURL(selectedImagePreviewUrl);
+    selectedImage = file;
+    selectedImagePreviewUrl = URL.createObjectURL(file);
+    $("image-compose-thumbnail").src = selectedImagePreviewUrl;
+    $("image-compose-name").textContent = file.name;
+    $("image-compose-preview").hidden = false;
+    $("send").disabled = !state.selected;
+  });
+  $("image-compose-remove").addEventListener("click", clearSelectedImage);
   $("composer").addEventListener("submit",async e=>{
-    e.preventDefault(); const text=$("message-input").value.trim(); if(!text||!state.selected)return;
+    e.preventDefault();
+    const text=$("message-input").value.trim();
+    if(!state.selected || (!selectedImage && !text))return;
     $("send").disabled=true;
+    $("attach-image").disabled=true;
     try{
-      const res=await fetch(SEND_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({to:state.selected,type:"text",text:{body:text}})});
+      let options;
+      if(selectedImage){
+        const form = new FormData();
+        form.append("to", state.selected);
+        form.append("type", "image");
+        form.append("caption", text);
+        form.append("file", selectedImage, selectedImage.name);
+        options = {method:"POST",headers:{"apikey":SUPABASE_KEY},body:form};
+      }else{
+        options = {method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({to:state.selected,type:"text",text:{body:text}})};
+      }
+      const res=await fetch(SEND_URL,options);
       const data=await res.json(); if(!res.ok)throw new Error(data.error||"Pesan gagal dikirim");
-      $("message-input").value=""; toast("Pesan dikirim"); await loadMessages();
+      $("message-input").value="";
+      if(selectedImage)clearSelectedImage();
+      toast(selectedImage ? "Gambar berhasil dikirim" : "Pesan dikirim");
+      await loadMessages();
     }catch(err){toast(err.message||"Gagal mengirim pesan");}
-    finally{$("send").disabled=!state.selected;}
+    finally{$("send").disabled=!state.selected;$("attach-image").disabled=!state.selected;}
   });
   client.channel("whatsmistank-public-inbox").on("postgres_changes",{event:"*",schema:"public",table:"whatsmistank_messages"},payload=>{
     const row=payload.new; if(row?.id){const i=state.messages.findIndex(m=>m.id===row.id);if(i>=0)state.messages[i]=row;else state.messages.push(row);renderList();renderMessages();}
