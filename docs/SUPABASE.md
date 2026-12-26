@@ -333,7 +333,7 @@ Semua credential privat harus tetap berada di sisi server/database dengan akses 
 
 ## 13. Pesan Pembuka Otomatis dan Manual
 
-- Pesan pembuka v1.0 dikirim otomatis satu kali per nomor pelanggan pada pesan inbound pertama.
+- Pesan pembuka v1.0 dikirim otomatis satu kali per nomor pelanggan pada pesan inbound pertama setelah fitur aktif; nomor yang sudah memiliki riwayat pesan inbound di Inbox tidak menerima pesan otomatis saat pesan berikutnya masuk.
 - Admin dapat mengirim ulang pesan pembuka yang sama melalui tombol **Kirim Pesan Pembuka** di header percakapan Inbox.
 - Isi pesan dan Button ID tetap: `mulai_persiapan`, `konsultasi_ustadz`, `informasi_persiapan`.
 - Judul tombol kedua yang digunakan pada payload Meta adalah `Konsultasi Ustadz` agar memenuhi batas panjang judul Reply Button. Button ID tidak berubah.
