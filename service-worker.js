@@ -1,4 +1,4 @@
-const CACHE = "whatsmistank-shell-v4";
+const CACHE = "whatsmistank-shell-v5";
 const EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com/",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
@@ -91,6 +91,48 @@ self.addEventListener("fetch", event => {
       return caches.match("./index.html");
     }
   })());
+});
+
+const PUSH_ENDPOINT = "https://mvwflakurihhakdrlteg.supabase.co/functions/v1/whatsmistank-push";
+const PUSH_API_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
+
+function pushBase64UrlToBytes(value) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const raw = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, character => character.charCodeAt(0));
+}
+
+async function syncPushSubscription(subscription) {
+  const response = await fetch(PUSH_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "apikey": PUSH_API_KEY },
+    body: JSON.stringify({ action: "subscribe", subscription: subscription.toJSON() })
+  });
+  if (!response.ok) throw new Error("Push subscription sync failed: " + response.status);
+}
+
+self.addEventListener("pushsubscriptionchange", event => {
+  event.waitUntil((async () => {
+    if (event.oldSubscription?.endpoint) {
+      await fetch(PUSH_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": PUSH_API_KEY },
+        body: JSON.stringify({ action: "unsubscribe", endpoint: event.oldSubscription.endpoint })
+      }).catch(() => {});
+    }
+
+    let subscription = event.newSubscription || await self.registration.pushManager.getSubscription();
+    if (!subscription) {
+      const configResponse = await fetch(PUSH_ENDPOINT, { headers: { "apikey": PUSH_API_KEY } });
+      const config = await configResponse.json();
+      if (!configResponse.ok || !config.publicKey) throw new Error("Push VAPID configuration unavailable");
+      subscription = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: pushBase64UrlToBytes(config.publicKey)
+      });
+    }
+    await syncPushSubscription(subscription);
+  })().catch(error => console.error("WhatsMistank subscription rotation failed:", error)));
 });
 
 self.addEventListener("push", event => {
