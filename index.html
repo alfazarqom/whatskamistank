@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#075e54">
   <meta name="description" content="WhatsMistank — WhatsApp inbox">
   <link rel="manifest" href="./manifest.json">
@@ -11,7 +11,7 @@
   <script src="https://cdn.tailwindcss.com" onerror="window.__whatsmistankDependencyErrors=(window.__whatsmistankDependencyErrors||[]).concat('Tailwind CSS')"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__whatsmistankDependencyErrors=(window.__whatsmistankDependencyErrors||[]).concat('Supabase JS')"></script>
   <style>
-    *{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#d1d7db;color:#111b21}
+    *{box-sizing:border-box}html,body,#app,#image-viewer{touch-action:pan-x pan-y}html,body{height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#d1d7db;color:#111b21}
     .app{height:100%;display:flex;flex-direction:column;max-width:1600px;margin:auto;background:#fff;overflow:hidden;position:relative}
     .header-container{display:grid;grid-template-columns:390px minmax(0,1fr);flex-shrink:0;background:#f0f2f5}
     .global-header,.chat-header{height:64px;min-width:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#f0f2f5;border-bottom:1px solid #e9edef}
@@ -151,6 +151,28 @@
 <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#202c33] text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
 <script>
 (() => {
+  // Disable browser zoom gestures while preserving normal page panning and form input.
+  const blockZoomGesture = (event) => {
+    if (event.cancelable) event.preventDefault();
+  };
+  document.addEventListener("gesturestart", blockZoomGesture, { passive: false, capture: true });
+  document.addEventListener("gesturechange", blockZoomGesture, { passive: false, capture: true });
+  document.addEventListener("gestureend", blockZoomGesture, { passive: false, capture: true });
+  document.addEventListener("touchstart", (event) => {
+    if (event.touches.length > 1) blockZoomGesture(event);
+  }, { passive: false, capture: true });
+  document.addEventListener("touchmove", (event) => {
+    if (event.touches.length > 1) blockZoomGesture(event);
+  }, { passive: false, capture: true });
+  document.addEventListener("dblclick", blockZoomGesture, { capture: true });
+  document.addEventListener("wheel", (event) => {
+    if (event.ctrlKey || event.metaKey) blockZoomGesture(event);
+  }, { passive: false, capture: true });
+  document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (["+", "=", "-", "_", "0"].includes(event.key)) blockZoomGesture(event);
+  }, { capture: true });
+
   const SUPABASE_URL = "https://mvwflakurihhakdrlteg.supabase.co";
   const SUPABASE_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
   const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
