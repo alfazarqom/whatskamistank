@@ -1,4 +1,4 @@
-const CACHE = "whatsmistank-shell-v3";
+const CACHE = "whatsmistank-shell-v4";
 const EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com/",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
@@ -32,7 +32,7 @@ self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(
-      keys.filter(key => key !== CACHE).map(key => caches.delete(key))
+      keys.filter(key => key.startsWith("whatsmistank-") && key !== CACHE).map(key => caches.delete(key))
     );
     await self.clients.claim();
   })());
