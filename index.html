@@ -264,6 +264,20 @@
     });
     if (!response.ok) throw new Error("Tidak dapat menyimpan langganan notifikasi");
   }
+  async function syncCurrentPushSubscription(registration = serviceWorkerRegistration) {
+    const subscription = await refreshPushStatus(registration);
+    if (!subscription) return null;
+    try {
+      await savePushSubscription(subscription);
+      pushSyncStatus = "synced";
+      updatePushButton("active");
+      return subscription;
+    } catch (error) {
+      pushSyncStatus = "syncError";
+      updatePushButton("syncError");
+      throw error;
+    }
+  }
   async function enablePushNotifications() {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
       toast("Push Notification tidak didukung browser ini");
@@ -583,20 +597,10 @@
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
           registration.update().catch(() => {});
-          refreshPushStatus(registration);
+          syncCurrentPushSubscription(registration).catch(() => {});
         }
       });
-      const subscription = await refreshPushStatus(registration);
-      if (subscription) {
-        try {
-          await savePushSubscription(subscription);
-          pushSyncStatus = "synced";
-          updatePushButton("active");
-        } catch {
-          pushSyncStatus = "syncError";
-          updatePushButton("syncError");
-        }
-      }
+      await syncCurrentPushSubscription(registration).catch(() => {});
     }).catch(() => updatePushButton("error"));
   } else {
     updatePushButton("unsupported");
