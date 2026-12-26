@@ -26,9 +26,10 @@
     .bottom-container{display:flex;flex-direction:column;flex-shrink:0;background:#fff}
     .chat-composer{display:none;min-height:68px;padding:12px 12px;background:#f0f2f5;align-items:center;gap:12px}
     .app.conversation-active .chat-composer{display:flex}
-    .bottom-action{flex-shrink:0}
+    .bottom-action{display:flex;flex-shrink:0;gap:8px;padding:8px 12px;border-top:1px solid #e9edef;background:#fff}
+    .bottom-action[hidden]{display:none}
+    .bottom-action-item{padding:10px 16px;border:0;border-radius:10px;background:#e7f5f1;color:#008f72;font-size:14px;font-weight:600;cursor:pointer}
     .bottom-nav{display:flex;flex-shrink:0;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #e9edef;background:#fff}
-    .app.conversation-active .bottom-nav{display:none}
     .nav-item{min-width:112px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:10px;color:#667781;font-size:14px}
     .nav-item.active{background:#e7f5f1;color:#008f72;font-weight:600}
     .app.settings-open .header-container{grid-template-columns:1fr}
@@ -130,24 +131,60 @@
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = (id) => document.getElementById(id);
   const state = { messages: [], selected: null, search: "" };
+  const bottomActionConfig = {
+    "chat-list": [],
+    conversation: [],
+    setting: []
+  };
   let serviceWorkerRegistration = null;
   let deferredInstallPrompt = null;
-  function updatePushButton(active) {
+  function updatePushButton(status) {
     const button = $("push-notifications");
-    const permission = "Notification" in window ? Notification.permission : "unsupported";
-    button.textContent = active ? "Push Notification Aktif" : "Aktifkan Push Notification";
-    button.title = active ? "Notifikasi aktif" : "Aktifkan notifikasi";
-    button.style.background = active ? "#e7f5f1" : "#00a884";
-    button.style.color = active ? "#008f72" : "#fff";
-    $("push-status").textContent = active
-      ? "Notifikasi aktif di perangkat ini."
-      : permission === "denied"
-        ? "Izin notifikasi diblokir di pengaturan browser."
-        : permission === "unsupported"
-          ? "Browser ini tidak mendukung notifikasi."
-          : "Notifikasi belum diaktifkan di perangkat ini.";
+    const views = {
+      checking: { label: "Memeriksa status…", message: "Memeriksa status Push Notification…", disabled: true, active: false },
+      unsupported: { label: "Tidak didukung", message: "Browser atau perangkat ini tidak mendukung Push Notification.", disabled: true, active: false },
+      denied: { label: "Izin diblokir", message: "Izin notifikasi diblokir di pengaturan browser.", disabled: true, active: false },
+      inactive: { label: "Aktifkan Push Notification", message: "Notifikasi belum diaktifkan di perangkat ini.", disabled: false, active: false },
+      active: { label: "Push Notification Aktif", message: "Notifikasi aktif di perangkat ini.", disabled: false, active: true },
+      syncError: { label: "Push Notification Aktif", message: "Subscription tersedia, tetapi belum tersinkron ke server.", disabled: false, active: true },
+      error: { label: "Coba periksa kembali", message: "Status Push Notification tidak dapat diperiksa.", disabled: false, active: false }
+    };
+    const view = views[status] || views.error;
+    button.disabled = view.disabled;
+    button.textContent = view.label;
+    button.title = view.message;
+    button.style.background = view.active ? "#e7f5f1" : "#00a884";
+    button.style.color = view.active ? "#008f72" : "#fff";
+    $("push-status").textContent = view.message;
   }
-  updatePushButton(false);
+  updatePushButton("checking");
+  async function refreshPushStatus(registration = serviceWorkerRegistration) {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      updatePushButton("unsupported");
+      return null;
+    }
+    if (Notification.permission === "denied") {
+      updatePushButton("denied");
+      return null;
+    }
+    if (Notification.permission !== "granted") {
+      updatePushButton("inactive");
+      return null;
+    }
+    try {
+      const readyRegistration = registration || await navigator.serviceWorker.ready;
+      if (!readyRegistration?.pushManager) {
+        updatePushButton("unsupported");
+        return null;
+      }
+      const subscription = await readyRegistration.pushManager.getSubscription();
+      updatePushButton(subscription ? "active" : "inactive");
+      return subscription;
+    } catch {
+      updatePushButton("error");
+      return null;
+    }
+  }
   function updateInstallStatus() {
     const installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     const button = $("install-app");
@@ -185,6 +222,7 @@
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
+        await refreshPushStatus(serviceWorkerRegistration);
         toast("Izin notifikasi belum diberikan");
         return;
       }
@@ -200,9 +238,11 @@
         });
       }
       await savePushSubscription(subscription);
-      updatePushButton(true);
+      updatePushButton("active");
       toast("Notifikasi WhatsMistank berhasil diaktifkan");
     } catch (error) {
+      const currentSubscription = await refreshPushStatus(serviceWorkerRegistration);
+      if (currentSubscription) updatePushButton("syncError");
       toast(error.message || "Gagal mengaktifkan notifikasi");
     }
   }
@@ -241,6 +281,21 @@
     $("message-input").placeholder=state.selected?"Ketik pesan":"Pilih percakapan terlebih dahulu";
   }
   const HISTORY_MARKER = "whatsmistank";
+  function renderBottomAction(route) {
+    const container = $("bottom-action");
+    const actions = bottomActionConfig[route] || [];
+    container.replaceChildren();
+    for (const action of actions) {
+      if (!action || typeof action.label !== "string" || typeof action.onClick !== "function") continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "bottom-action-item";
+      button.textContent = action.label;
+      button.addEventListener("click", action.onClick);
+      container.append(button);
+    }
+    container.hidden = container.childElementCount === 0;
+  }
   function applyRoute(route, phone) {
     if (route === "conversation" && !phone) route = "chat-list";
     if (route === "conversation") state.selected = phone;
@@ -254,6 +309,7 @@
     $("nav-setting").classList.toggle("active", route === "setting");
     if (route === "setting") $("nav-setting").setAttribute("aria-current", "page");
     else $("nav-setting").removeAttribute("aria-current");
+    renderBottomAction(route);
     if (route === "conversation") {
       renderList();
       renderMessages();
@@ -337,15 +393,23 @@
       serviceWorkerRegistration = registration;
       registration.update().catch(() => {});
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") registration.update().catch(() => {});
+        if (document.visibilityState === "visible") {
+          registration.update().catch(() => {});
+          refreshPushStatus(registration);
+        }
       });
-      if ("Notification" in window && Notification.permission === "granted") {
-        const subscription = await registration.pushManager.getSubscription();
-        if (subscription) {
-          try { await savePushSubscription(subscription); updatePushButton(true); } catch {}
+      const subscription = await refreshPushStatus(registration);
+      if (subscription) {
+        try {
+          await savePushSubscription(subscription);
+          updatePushButton("active");
+        } catch {
+          updatePushButton("syncError");
         }
       }
-    }).catch(() => {});
+    }).catch(() => updatePushButton("error"));
+  } else {
+    updatePushButton("unsupported");
   }
 })();
 </script>

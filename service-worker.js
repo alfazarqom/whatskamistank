@@ -1,4 +1,8 @@
-const CACHE = "whatsmistank-shell-v2";
+const CACHE = "whatsmistank-shell-v3";
+const EXTERNAL_ASSETS = [
+  "https://cdn.tailwindcss.com/",
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+];
 const SHELL = [
   "./",
   "./index.html",
@@ -12,6 +16,14 @@ self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await cache.addAll(SHELL);
+    await Promise.all(EXTERNAL_ASSETS.map(async asset => {
+      try {
+        const response = await fetch(asset, { mode: "no-cors", cache: "reload" });
+        if (response.ok || response.type === "opaque") await cache.put(asset, response);
+      } catch {
+        // Keep installation available even if a CDN cannot be reached.
+      }
+    }));
     await self.skipWaiting();
   })());
 });
@@ -30,7 +42,21 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
+
+  if (EXTERNAL_ASSETS.includes(url.href)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok || response.type === "opaque") await cache.put(request, response.clone());
+      return response;
+    })());
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
 
   // Always revalidate page navigations so an installed PWA does not stay
   // pinned to an old cached index.html after a deployment.
