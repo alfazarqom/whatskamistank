@@ -191,6 +191,7 @@
       <button id="back" class="icon-btn md:hidden" aria-label="Kembali"><svg class="lucide-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-lucide="arrow-left"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
       <div id="chat-avatar" class="avatar">W</div>
       <div class="min-w-0"><div id="chat-name" class="font-semibold truncate">Pilih percakapan</div><div id="chat-subtitle" class="text-xs text-[#667781]">WhatsMistank</div></div>
+      <button id="send-welcome" type="button" class="ml-auto shrink-0 rounded-lg bg-[#e7f5f1] px-3 py-2 text-xs font-semibold text-[#008f72]" disabled hidden>Kirim Pesan Pembuka</button>
     </header>
   </div>
   <div id="main-content" class="main-content">
@@ -542,7 +543,7 @@
       bubble.append(meta); wrap.append(bubble); $("messages").append(wrap);
     }
     $("messages").scrollTop=$("messages").scrollHeight;
-    $("message-input").disabled=!state.selected; $("send").disabled=!state.selected; $("attach-image").disabled=!state.selected;
+    $("message-input").disabled=!state.selected; $("send").disabled=!state.selected; $("attach-image").disabled=!state.selected; $("send-welcome").disabled=!state.selected; $("send-welcome").hidden=!state.selected;
     $("message-input").placeholder=state.selected?"Ketik pesan atau caption":"Pilih percakapan terlebih dahulu";
   }
   const HISTORY_MARKER = "whatsmistank";
@@ -622,6 +623,26 @@
     const requestedPhone = new URLSearchParams(location.search).get("chat");
     if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
   }
+  $("send-welcome").addEventListener("click", async () => {
+    if (!state.selected) return;
+    const button = $("send-welcome");
+    button.disabled = true;
+    try {
+      const response = await fetch(SUPABASE_URL + "/functions/v1/whatsmistank-interactive-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY },
+        body: JSON.stringify({ action: "manual_welcome", to: state.selected })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Pesan pembuka gagal dikirim");
+      toast("Pesan pembuka berhasil dikirim");
+      await loadMessages();
+    } catch (error) {
+      toast(error.message || "Pesan pembuka gagal dikirim");
+    } finally {
+      button.disabled = !state.selected;
+    }
+  });
   $("image-viewer-close").addEventListener("click", () => $("image-viewer").close());
   $("image-viewer").addEventListener("click", event => {
     if(event.target === $("image-viewer")) $("image-viewer").close();
