@@ -162,7 +162,7 @@
       denied: { label: "Izin diblokir", message: "Izin notifikasi diblokir di pengaturan browser.", disabled: true, active: false },
       inactive: { label: "Aktifkan Push Notification", message: "Notifikasi belum diaktifkan di perangkat ini.", disabled: false, active: false },
       active: { label: "Push Notification Aktif", message: "Notifikasi aktif di perangkat ini.", disabled: false, active: true },
-      syncError: { label: "Push Notification Aktif", message: "Subscription tersedia, tetapi belum tersinkron ke server.", disabled: false, active: true },
+      syncError: { label: "Sinkronisasi Gagal", message: "Subscription tersedia, tetapi belum tersinkron ke server. Coba aktifkan kembali untuk menyinkronkan.", disabled: false, active: false },
       error: { label: "Coba periksa kembali", message: "Status Push Notification tidak dapat diperiksa.", disabled: false, active: false }
     };
     const view = views[status] || views.error;
