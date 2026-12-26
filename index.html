@@ -97,6 +97,85 @@
       .setting-card{padding:1rem}
       .bubble{max-width:88%;padding:.5rem .625rem}
     }
+
+    /* WhatsApp Mobile UI Compact v1.0 */
+    :root{
+      --compact-header:3rem;
+      --compact-contact:4rem;
+      --compact-composer:3.5rem;
+      --compact-nav:3rem;
+      --compact-control:2.5rem;
+      --compact-space-1:.25rem;
+      --compact-space-2:.5rem;
+      --compact-space-3:.75rem;
+      --compact-radius:.625rem;
+    }
+    .global-header,.chat-header{
+      min-height:var(--compact-header);
+      height:auto;
+      padding:.375rem var(--compact-space-3);
+    }
+    .global-header>div img{width:2rem;height:2rem}
+    .chat-header{gap:var(--compact-space-2)}
+    .avatar{width:2.25rem;height:2.25rem}
+    .icon-btn{width:var(--compact-control);height:var(--compact-control);flex:0 0 var(--compact-control)}
+    .sidebar>.p-3{padding:var(--compact-space-2) var(--compact-space-3)}
+    .sidebar>.p-3>div{min-height:2.5rem}
+    #search{min-height:2.5rem;padding:.375rem .5rem}
+    .contact{
+      min-height:var(--compact-contact);
+      padding:var(--compact-space-2) var(--compact-space-3);
+      gap:var(--compact-space-2);
+    }
+    .contact .avatar{width:2.25rem;height:2.25rem}
+    .contact .font-medium{font-size:.875rem}
+    .contact .text-\\[0\\.8125rem\\]{font-size:.75rem}
+    .sidebar>.px-4.py-3{padding:var(--compact-space-2) var(--compact-space-3)}
+    #messages{padding:var(--compact-space-3);gap:var(--compact-space-2)}
+    .bubble{padding:.375rem .5rem;border-radius:var(--compact-radius)}
+    .chat-composer{
+      min-height:var(--compact-composer);
+      padding:var(--compact-space-2) var(--compact-space-3);
+      gap:var(--compact-space-2);
+    }
+    #message-input{min-height:var(--compact-control);padding:.5rem .75rem}
+    #send{width:var(--compact-control);height:var(--compact-control)}
+    .composer-attach{width:var(--compact-control);height:var(--compact-control)}
+    .image-compose-preview{padding:.375rem var(--compact-space-3);gap:var(--compact-space-2)}
+    .image-compose-preview img{width:2.75rem;height:2.75rem}
+    .bottom-action{padding:.375rem var(--compact-space-3);gap:var(--compact-space-2)}
+    .bottom-action-item{min-height:var(--compact-control);padding:.5rem .75rem;border-radius:var(--compact-radius)}
+    .bottom-nav{
+      min-height:var(--compact-nav);
+      padding:.25rem .5rem calc(.25rem + env(safe-area-inset-bottom));
+      gap:.25rem;
+    }
+    .nav-item{
+      min-width:0;
+      min-height:var(--compact-control);
+      padding:.375rem .625rem;
+      gap:.375rem;
+      border-radius:var(--compact-radius);
+      font-size:.8125rem;
+    }
+    .nav-item .lucide-icon{width:1.125rem;height:1.125rem}
+    .setting-page{padding:var(--compact-space-3)}
+    .setting-card{padding:var(--compact-space-3);margin-bottom:var(--compact-space-3);border-radius:var(--compact-radius)}
+    .setting-page h1{font-size:1.125rem}
+    .setting-card button{min-height:var(--compact-control);padding:.5rem .75rem}
+    .setting-page .mb-6{margin-bottom:var(--compact-space-3)}
+    .image-loading{min-height:6rem}
+    .image-viewer-close{width:2.5rem;height:2.5rem}
+    #toast{padding:.5rem .75rem;border-radius:var(--compact-radius)}
+    @media(max-width:700px){
+      .global-header,.chat-header{min-height:var(--compact-header);height:auto;padding:.375rem var(--compact-space-3)}
+      .chat-composer{min-height:var(--compact-composer);padding:var(--compact-space-2) var(--compact-space-3)}
+      .nav-item{min-width:0;min-height:var(--compact-control);padding:.375rem .5rem}
+      .setting-page{padding:var(--compact-space-3)}
+      .setting-card{padding:var(--compact-space-3)}
+      #messages{padding:var(--compact-space-3)}
+      .bubble{max-width:88%;padding:.375rem .5rem}
+    }
   </style>
 </head>
 <body>
