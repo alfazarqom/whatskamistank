@@ -62,6 +62,13 @@
     input,button{font:inherit}button:disabled{opacity:.5;cursor:not-allowed}
     @media(max-width:700px){.sidebar{width:100%;min-width:0;border:0}.chat{display:none}.app.chat-open .sidebar{display:none}.app.chat-open .chat{display:flex}.app.settings-open .sidebar,.app.settings-open .chat{display:none}.setting-page{padding:18px 14px}.bottom-nav{justify-content:space-around}.nav-item{flex:1;max-width:180px}.bubble{max-width:88%}}
     @media(max-width:700px){.app.chat-open .bottom-nav{display:none}}
+    .message-image{display:block;max-width:min(100%,360px);max-height:420px;width:auto;height:auto;border-radius:8px;object-fit:contain;background:#e9edef}
+    .image-open{display:block;max-width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+    .image-loading{width:220px;max-width:100%;min-height:110px;display:grid;place-items:center;border-radius:8px;background:#e9edef;color:#667781;font-size:12px}
+    .image-viewer{max-width:96vw;max-height:94vh;padding:42px 12px 12px;border:0;border-radius:12px;background:#111b21}
+    .image-viewer::backdrop{background:rgba(0,0,0,.78)}
+    .image-viewer img{display:block;max-width:92vw;max-height:82vh;object-fit:contain}
+    .image-viewer-close{position:absolute;top:8px;right:10px;width:32px;height:32px;border:0;border-radius:50%;background:#ffffff20;color:white;font-size:22px;line-height:1}
     #dependency-status{display:none;padding:12px 16px;background:#fff4d6;color:#704d00;border-bottom:1px solid #f0d98d;font:14px/1.45 system-ui,sans-serif}
   </style>
 </head>
@@ -124,6 +131,10 @@
     </nav>
   </div>
 </div>
+<dialog id="image-viewer" class="image-viewer" aria-label="Pratinjau gambar">
+  <button id="image-viewer-close" class="image-viewer-close" type="button" aria-label="Tutup">×</button>
+  <img id="image-viewer-content" alt="Pratinjau gambar WhatsApp">
+</dialog>
 <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#202c33] text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
 <script>
 (() => {
@@ -131,6 +142,7 @@
   const SUPABASE_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
   const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
   const PUSH_URL = SUPABASE_URL + "/functions/v1/whatsmistank-push";
+  const MEDIA_URL = SUPABASE_URL + "/functions/v1/whatsmistank-media";
   const $ = (id) => document.getElementById(id);
   const dependencyErrors = window.__whatsmistankDependencyErrors || [];
   if (!window.supabase?.createClient) {
@@ -288,6 +300,31 @@
       <div class="avatar">${escapeHtml(initials(c.phone))}</div><div class="min-w-0 flex-1"><div class="flex justify-between gap-2"><span class="font-medium text-[15px] truncate">${escapeHtml(c.phone)}</span><span class="text-[11px] text-[#667781]">${time(c.last.created_at)}</span></div><div class="text-[13px] text-[#667781] truncate mt-1">${escapeHtml(c.last.message_body || c.last.message_type || "Pesan")}</div></div></button>`).join("") || '<div class="p-8 text-center text-sm text-[#667781]">Belum ada percakapan.</div>';
     $("chat-list").querySelectorAll("[data-phone]").forEach(b=>b.addEventListener("click",()=>selectChat(b.dataset.phone)));
   }
+  const imageObjectUrls = new Map();
+  const imageRequests = new Map();
+  async function getImageObjectUrl(mediaId) {
+    if (imageObjectUrls.has(mediaId)) return imageObjectUrls.get(mediaId);
+    if (imageRequests.has(mediaId)) return imageRequests.get(mediaId);
+    const request = (async () => {
+      const response = await fetch(MEDIA_URL + "?media_id=" + encodeURIComponent(mediaId), {
+        headers: { "apikey": SUPABASE_KEY }
+      });
+      if (!response.ok) throw new Error("Gambar tidak dapat dimuat");
+      const blob = await response.blob();
+      if (!["image/jpeg", "image/png"].includes((blob.type || "").toLowerCase())) {
+        throw new Error("Format gambar tidak didukung");
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      imageObjectUrls.set(mediaId, objectUrl);
+      return objectUrl;
+    })();
+    imageRequests.set(mediaId, request);
+    try {
+      return await request;
+    } finally {
+      imageRequests.delete(mediaId);
+    }
+  }
   function renderMessages(){
     const items=state.messages.filter(m=>m.phone_number===state.selected).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
     $("empty").classList.toggle("hidden",items.length>0);
@@ -298,9 +335,58 @@
     for(const m of items){
       const wrap=document.createElement("div"); wrap.className="bubble-wrap flex "+(m.direction==="outbound"?"justify-end":"justify-start");
       const bubble=document.createElement("div"); bubble.className="bubble "+(m.direction==="outbound"?"outgoing":"incoming");
-      const body=document.createElement("div"); body.textContent=m.message_body || (m.message_type==="text"?"": "["+m.message_type+"]");
+      if(m.message_type==="image"){
+        const mediaId=m.payload?.image?.id;
+        const imageArea=document.createElement("div");
+        imageArea.className="mb-1";
+        if(mediaId){
+          const loading=document.createElement("div");
+          loading.className="image-loading";
+          loading.textContent="Memuat gambar…";
+          imageArea.append(loading);
+          getImageObjectUrl(String(mediaId)).then(objectUrl=>{
+            if(!imageArea.isConnected)return;
+            const openButton=document.createElement("button");
+            openButton.type="button";
+            openButton.className="image-open";
+            openButton.setAttribute("aria-label","Perbesar gambar");
+            const image=document.createElement("img");
+            image.className="message-image";
+            image.loading="lazy";
+            image.alt="Gambar WhatsApp";
+            image.src=objectUrl;
+            openButton.append(image);
+            openButton.addEventListener("click",()=>{
+              const viewer=$("image-viewer");
+              $("image-viewer-content").src=objectUrl;
+              if(typeof viewer.showModal==="function")viewer.showModal();
+              else window.open(objectUrl,"_blank","noopener,noreferrer");
+            });
+            imageArea.replaceChildren(openButton);
+          }).catch(()=>{
+            if(imageArea.isConnected)loading.textContent="Gambar tidak dapat dimuat";
+          });
+        }else{
+          const unavailable=document.createElement("div");
+          unavailable.className="image-loading";
+          unavailable.textContent="Metadata gambar tidak tersedia";
+          imageArea.append(unavailable);
+        }
+        bubble.append(imageArea);
+        const caption=m.payload?.image?.caption || m.message_body || "";
+        if(caption){
+          const captionNode=document.createElement("div");
+          captionNode.className="text-sm whitespace-pre-wrap";
+          captionNode.textContent=caption;
+          bubble.append(captionNode);
+        }
+      }else{
+        const body=document.createElement("div");
+        body.textContent=m.message_body || (m.message_type==="text"?"":"["+m.message_type+"]");
+        bubble.append(body);
+      }
       const meta=document.createElement("div"); meta.className="text-[10px] text-[#667781] text-right mt-1"; meta.textContent=time(m.created_at)+(m.direction==="outbound"?" · "+(m.status||"sent"):"");
-      bubble.append(body,meta); wrap.append(bubble); $("messages").append(wrap);
+      bubble.append(meta); wrap.append(bubble); $("messages").append(wrap);
     }
     $("messages").scrollTop=$("messages").scrollHeight;
     $("message-input").disabled=!state.selected; $("send").disabled=!state.selected;
@@ -383,6 +469,11 @@
     const requestedPhone = new URLSearchParams(location.search).get("chat");
     if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
   }
+  $("image-viewer-close").addEventListener("click", () => $("image-viewer").close());
+  $("image-viewer").addEventListener("click", event => {
+    if(event.target === $("image-viewer")) $("image-viewer").close();
+  });
+  $("image-viewer").addEventListener("close", () => $("image-viewer-content").removeAttribute("src"));
   $("push-notifications").addEventListener("click", enablePushNotifications);
   $("nav-chat").addEventListener("click", () => navigate("chat-list", null));
   $("nav-setting").addEventListener("click", () => navigate("setting", null));
