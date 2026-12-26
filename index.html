@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#075e54">
+  <meta name="description" content="WhatsMistank — WhatsApp inbox">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>WhatsMistank</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#d1d7db;color:#111b21}
+    .app{height:100%;height:100dvh;display:flex;max-width:1600px;margin:auto;background:#fff;overflow:hidden}
+    .sidebar{width:390px;min-width:320px;border-right:1px solid #e9edef;display:flex;flex-direction:column}
+    .chat{flex:1;min-width:0;display:flex;flex-direction:column;background:#efeae2}
+    .chat-bg{background-color:#efeae2;background-image:radial-gradient(rgba(11,20,26,.045) .7px,transparent .7px);background-size:18px 18px}
+    .scroll{overflow:auto;min-height:0;flex:1}
+    .bubble{max-width:min(78%,520px);padding:8px 10px;border-radius:8px;box-shadow:0 1px 1px #0001;white-space:pre-wrap;overflow-wrap:anywhere}
+    .incoming{background:#fff;border-top-left-radius:2px}.outgoing{background:#d9fdd3;border-top-right-radius:2px}
+    .contact.active{background:#f0f2f5}.contact:hover{background:#f5f6f6}
+    .avatar{width:48px;height:48px;border-radius:50%;background:#dfe5e7;display:grid;place-items:center;color:#54656f;font-weight:600;flex-shrink:0}
+    .icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#54656f}.icon-btn:hover{background:#f0f2f5}
+    input,button{font:inherit}button:disabled{opacity:.5;cursor:not-allowed}
+    @media(max-width:700px){.app{height:100%;height:100dvh}.sidebar{width:100%;min-width:0;border:0}.chat{display:none}.app.chat-open .sidebar{display:none}.app.chat-open .chat{display:flex}.bubble{max-width:88%}}
+  </style>
+</head>
+<body>
+<div id="app" class="app">
+  <aside class="sidebar">
+    <header class="h-16 px-4 flex items-center justify-between bg-[#f0f2f5]">
+      <div class="flex items-center gap-3"><img src="./icon.svg" class="w-10 h-10" alt=""><div><div class="font-semibold">WhatsMistank</div><div class="text-xs text-[#667781]">WhatsApp Inbox</div></div></div>
+      <button id="refresh" class="icon-btn" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>
+    </header>
+    <div class="p-3 border-b border-[#e9edef]"><div class="bg-[#f0f2f5] rounded-lg px-3 flex items-center gap-3"><svg viewBox="0 0 24 24" width="18" fill="none" stroke="#667781" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="search" class="w-full bg-transparent py-2.5 outline-none text-sm" placeholder="Cari atau mulai chat" aria-label="Cari chat"></div></div>
+    <div id="chat-list" class="scroll"></div>
+    <div class="px-4 py-3 text-xs text-[#667781] border-t border-[#e9edef] flex justify-between"><span id="connection">Menghubungkan…</span><span id="count">0 chat</span></div>
+  </aside>
+  <main class="chat">
+    <header class="h-16 px-4 flex items-center gap-3 bg-[#f0f2f5] border-b border-[#e9edef]">
+      <button id="back" class="icon-btn md:hidden" aria-label="Kembali"><svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
+      <div id="chat-avatar" class="avatar">W</div>
+      <div class="min-w-0"><div id="chat-name" class="font-semibold truncate">Pilih percakapan</div><div id="chat-subtitle" class="text-xs text-[#667781]">WhatsMistank</div></div>
+    </header>
+    <section id="messages" class="scroll chat-bg p-4 sm:px-8 flex flex-col gap-2">
+      <div id="empty" class="m-auto text-center text-[#667781]"><div class="text-lg font-light mb-2">WhatsMistank Web</div><p class="text-sm">Pilih percakapan untuk melihat pesan.</p></div>
+    </section>
+    <form id="composer" class="min-h-[68px] px-3 sm:px-5 py-3 flex items-center gap-3 bg-[#f0f2f5]">
+      <input id="message-input" class="flex-1 min-w-0 rounded-lg bg-white px-4 py-3 outline-none text-sm" placeholder="Pilih percakapan terlebih dahulu" autocomplete="off" disabled>
+      <button id="send" class="w-11 h-11 rounded-full bg-[#00a884] text-white grid place-items-center disabled:opacity-40" aria-label="Kirim" disabled><svg viewBox="0 0 24 24" width="21" fill="currentColor"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+    </form>
+  </main>
+</div>
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#202c33] text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
+<script>
+(() => {
+  const SUPABASE_URL = "https://mvwflakurihhakdrlteg.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
+  const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
+  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const $ = (id) => document.getElementById(id);
+  const state = { messages: [], selected: null, search: "" };
+  const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const initials = (s) => (s || "?").replace(/\D/g,"").slice(-2) || (s || "?").slice(0,1).toUpperCase();
+  const time = (s) => { const d=new Date(s); return Number.isNaN(+d) ? "" : d.toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}); };
+  function toast(msg){ $("toast").textContent=msg; $("toast").classList.remove("hidden"); setTimeout(()=>$("toast").classList.add("hidden"),2800); }
+  function conversations(){
+    const map = new Map();
+    for(const m of state.messages){ const k=m.phone_number; const old=map.get(k); if(!old || new Date(m.created_at)>new Date(old.created_at)) map.set(k,m); }
+    return [...map.entries()].map(([phone,last])=>({phone,last,items:state.messages.filter(m=>m.phone_number===phone)})).sort((a,b)=>new Date(b.last.created_at)-new Date(a.last.created_at));
+  }
+  function renderList(){
+    const rows=conversations().filter(c=>c.phone.includes(state.search)||String(c.last.message_body||"").toLowerCase().includes(state.search.toLowerCase()));
+    $("count").textContent=rows.length+" chat";
+    $("chat-list").innerHTML=rows.map(c=>`<button class="contact w-full flex items-center gap-3 px-4 py-3 text-left border-b border-[#f0f2f5] ${state.selected===c.phone?"active":""}" data-phone="${escapeHtml(c.phone)}">
+      <div class="avatar">${escapeHtml(initials(c.phone))}</div><div class="min-w-0 flex-1"><div class="flex justify-between gap-2"><span class="font-medium text-[15px] truncate">${escapeHtml(c.phone)}</span><span class="text-[11px] text-[#667781]">${time(c.last.created_at)}</span></div><div class="text-[13px] text-[#667781] truncate mt-1">${escapeHtml(c.last.message_body || c.last.message_type || "Pesan")}</div></div></button>`).join("") || '<div class="p-8 text-center text-sm text-[#667781]">Belum ada percakapan.</div>';
+    $("chat-list").querySelectorAll("[data-phone]").forEach(b=>b.addEventListener("click",()=>selectChat(b.dataset.phone)));
+  }
+  function renderMessages(){
+    const items=state.messages.filter(m=>m.phone_number===state.selected).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+    $("empty").classList.toggle("hidden",items.length>0);
+    $("chat-name").textContent=state.selected || "Pilih percakapan";
+    $("chat-subtitle").textContent=state.selected ? items.length+" pesan" : "WhatsMistank";
+    $("chat-avatar").textContent=state.selected ? initials(state.selected) : "W";
+    $("messages").querySelectorAll(".bubble-wrap").forEach(e=>e.remove());
+    for(const m of items){
+      const wrap=document.createElement("div"); wrap.className="bubble-wrap flex "+(m.direction==="outbound"?"justify-end":"justify-start");
+      const bubble=document.createElement("div"); bubble.className="bubble "+(m.direction==="outbound"?"outgoing":"incoming");
+      const body=document.createElement("div"); body.textContent=m.message_body || (m.message_type==="text"?"": "["+m.message_type+"]");
+      const meta=document.createElement("div"); meta.className="text-[10px] text-[#667781] text-right mt-1"; meta.textContent=time(m.created_at)+(m.direction==="outbound"?" · "+(m.status||"sent"):"");
+      bubble.append(body,meta); wrap.append(bubble); $("messages").append(wrap);
+    }
+    $("messages").scrollTop=$("messages").scrollHeight;
+    $("message-input").disabled=!state.selected; $("send").disabled=!state.selected;
+    $("message-input").placeholder=state.selected?"Ketik pesan":"Pilih percakapan terlebih dahulu";
+  }
+  function selectChat(phone){ state.selected=phone; $("app").classList.add("chat-open"); renderList(); renderMessages(); $("message-input").focus(); }
+  async function loadMessages(){
+    $("connection").textContent="Memuat pesan…";
+    const {data,error}=await client.from("whatsmistank_messages").select("*").order("created_at",{ascending:true}).limit(2000);
+    if(error){$("connection").textContent="Gagal terhubung";toast("Tidak dapat memuat inbox: "+error.message);return;}
+    state.messages=data||[]; $("connection").textContent="Terhubung"; renderList(); renderMessages();
+  }
+  $("search").addEventListener("input",e=>{state.search=e.target.value;renderList();});
+  $("refresh").addEventListener("click",loadMessages);
+  $("back").addEventListener("click",()=>$("app").classList.remove("chat-open"));
+  $("composer").addEventListener("submit",async e=>{
+    e.preventDefault(); const text=$("message-input").value.trim(); if(!text||!state.selected)return;
+    $("send").disabled=true;
+    try{
+      const res=await fetch(SEND_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},body:JSON.stringify({to:state.selected,type:"text",text:{body:text}})});
+      const data=await res.json(); if(!res.ok)throw new Error(data.error||"Pesan gagal dikirim");
+      $("message-input").value=""; toast("Pesan dikirim"); await loadMessages();
+    }catch(err){toast(err.message||"Gagal mengirim pesan");}
+    finally{$("send").disabled=!state.selected;}
+  });
+  client.channel("whatsmistank-public-inbox").on("postgres_changes",{event:"*",schema:"public",table:"whatsmistank_messages"},payload=>{
+    const row=payload.new; if(row?.id){const i=state.messages.findIndex(m=>m.id===row.id);if(i>=0)state.messages[i]=row;else state.messages.push(row);renderList();renderMessages();}
+  }).subscribe(status=>{if(status==="SUBSCRIBED")$("connection").textContent="Realtime aktif";});
+  loadMessages();
+  if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
+})();
+</script>
+</body>
+</html>
