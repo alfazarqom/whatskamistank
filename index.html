@@ -259,8 +259,12 @@
   }).subscribe(status=>{if(status==="SUBSCRIBED")$("connection").textContent="Realtime aktif";});
   loadMessages();
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./service-worker.js").then(async registration => {
+    navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(async registration => {
       serviceWorkerRegistration = registration;
+      registration.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") registration.update().catch(() => {});
+      });
       if ("Notification" in window && Notification.permission === "granted") {
         const subscription = await registration.pushManager.getSubscription();
         if (subscription) {
