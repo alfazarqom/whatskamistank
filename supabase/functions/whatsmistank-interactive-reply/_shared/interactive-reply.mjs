@@ -16,7 +16,7 @@ export function isButtonReply(message) {
 }
 export function isWithinCustomerServiceWindow(timestamp, now = Date.now()) {
   if (typeof timestamp !== "string" && typeof timestamp !== "number") return false;
-  if (!/^\\d{1,12}$/.test(String(timestamp))) return false;
+  if (!/^\d{1,12}$/.test(String(timestamp))) return false;
   const age = now - Number(timestamp) * 1000;
   return Number.isFinite(age) && age >= 0 && age <= 86400000;
 }
