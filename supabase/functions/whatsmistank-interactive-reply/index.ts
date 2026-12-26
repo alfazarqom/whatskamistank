@@ -17,7 +17,7 @@ async function config(key){
 }
 async function sendMeta(payload){
  const [token,phoneId,version]=await Promise.all([config("WHATSAPP_ACCESS_TOKEN"),config("WHATSAPP_PHONE_NUMBER_ID"),config("WHATSAPP_GRAPH_API_VERSION")]);
- if(!token||!phoneId||!version||!/^v\\d+\\.\\d+$/.test(version)) throw new Error("WhatsApp send configuration is incomplete");
+ if(!token||!phoneId||!version||!/^v\d+\.\d+$/.test(version)) throw new Error("WhatsApp send configuration is incomplete");
  const response=await fetch("https://graph.facebook.com/"+version+"/"+phoneId+"/messages",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok) throw Object.assign(new Error("WhatsApp API rejected message"),{httpStatus:response.status});
@@ -53,7 +53,7 @@ async function autoWelcome(message){
  }
 }
 async function manualWelcome(to){
- if(typeof to!=="string"||!/^\\+?\\d{7,15}$/.test(to)) throw new Error("Nomor WhatsApp tidak valid");
+ if(typeof to!=="string"||!/^\+?\d{7,15}$/.test(to)) throw new Error("Nomor WhatsApp tidak valid");
  const q=new URLSearchParams({select:"wamid",phone_number:"eq."+to,direction:"eq.inbound",limit:"1"});
  const existing=await rest("whatsmistank_messages?"+q,"GET");
  if(!existing.ok||!(await existing.json()).length) throw new Error("Percakapan pelanggan tidak ditemukan di Inbox");
