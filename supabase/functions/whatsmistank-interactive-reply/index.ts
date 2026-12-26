@@ -1,186 +1,109 @@
-import { getInteractiveReply, isButtonReply, isWithinCustomerServiceWindow } from './_shared/interactive-reply.mjs';
-
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+import { buildWelcomePayload, getInteractiveReply, isButtonReply, isWithinCustomerServiceWindow } from "./_shared/interactive-reply.mjs";
+const cors = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, apikey, content-type", "Access-Control-Allow-Methods":"POST, OPTIONS" };
+function json(data, status=200){ return new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}}); }
+function env(name){ const v=Deno.env.get(name); if(!v) throw new Error("Missing runtime configuration: "+name); return v; }
+async function rest(path,method,body,prefer){
+ const key=env("SUPABASE_SERVICE_ROLE_KEY");
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
+ if(prefer) headers.Prefer=prefer;
+ return fetch(new URL("/rest/v1/"+path,env("SUPABASE_URL")),{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
 }
-
-async function rest(path: string, method: string, body?: unknown, prefer?: string): Promise<Response> {
-  const base = Deno.env.get('SUPABASE_URL');
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!base || !service) throw new Error('Supabase runtime configuration is unavailable');
-  const headers: Record<string, string> = {
-    apikey: service,
-    Authorization: 'Bearer ' + service,
-    'Content-Type': 'application/json',
-  };
-  if (prefer) headers.Prefer = prefer;
-  return fetch(new URL('/rest/v1/' + path, base), {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+async function config(key){
+ const u=new URL("/rest/v1/whatsmistank_configuration",env("SUPABASE_URL"));
+ u.searchParams.set("select","config_value");u.searchParams.set("config_key","eq."+key);u.searchParams.set("limit","1");
+ const r=await fetch(u,{headers:{apikey:env("SUPABASE_SERVICE_ROLE_KEY"),Authorization:"Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")}});
+ if(!r.ok) throw new Error("Unable to read WhatsApp configuration");
+ return (await r.json())?.[0]?.config_value??null;
 }
-
-async function config(key: string): Promise<string | null> {
-  const base = Deno.env.get('SUPABASE_URL');
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!base || !service) throw new Error('Supabase runtime configuration is unavailable');
-  const url = new URL('/rest/v1/whatsmistank_configuration', base);
-  url.searchParams.set('select', 'config_value');
-  url.searchParams.set('config_key', 'eq.' + key);
-  url.searchParams.set('limit', '1');
-  const response = await fetch(url, { headers: { apikey: service, Authorization: 'Bearer ' + service } });
-  if (!response.ok) throw new Error('Unable to read configuration ' + key);
-  const rows = await response.json();
-  return rows?.[0]?.config_value ?? null;
+async function sendMeta(payload){
+ const [token,phoneId,version]=await Promise.all([config("WHATSAPP_ACCESS_TOKEN"),config("WHATSAPP_PHONE_NUMBER_ID"),config("WHATSAPP_GRAPH_API_VERSION")]);
+ if(!token||!phoneId||!version||!/^v\\d+\\.\\d+$/.test(version)) throw new Error("WhatsApp send configuration is incomplete");
+ const response=await fetch("https://graph.facebook.com/"+version+"/"+phoneId+"/messages",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok) throw Object.assign(new Error("WhatsApp API rejected message"),{httpStatus:response.status});
+ const id=data.messages?.[0]?.id;
+ if(typeof id!=="string"||!id) throw new Error("WhatsApp response did not include message ID");
+ return {id,data};
 }
-
-async function claimInbound(message: Record<string, any>): Promise<boolean> {
-  const response = await rest(
-    'whatsmistank_interactive_replies?on_conflict=inbound_wamid',
-    'POST',
-    {
-      inbound_wamid: message.id,
-      phone_number: message.from,
-      button_id: message.interactive.button_reply.id,
-      status: 'processing',
-    },
-    'resolution=ignore-duplicates,return=representation',
-  );
-  if (!response.ok) throw new Error('Could not claim interactive reply');
-  const rows = await response.json().catch(() => []);
-  return Array.isArray(rows) && rows.length > 0;
+async function saveOutbound(to,id,type,body,payload){
+ const r=await rest("whatsmistank_messages","POST",{wamid:id,phone_number:to,direction:"outbound",message_type:type,message_body:body,status:"sent",payload,updated_at:new Date().toISOString()},"return=minimal");
+ if(!r.ok) throw new Error("Could not persist outbound WhatsApp message");
 }
-
-async function updateClaim(inboundWamid: string, values: Record<string, unknown>) {
-  const query = new URLSearchParams({ inbound_wamid: 'eq.' + inboundWamid });
-  const response = await rest('whatsmistank_interactive_replies?' + query, 'PATCH', {
-    ...values,
-    updated_at: new Date().toISOString(),
-  }, 'return=minimal');
-  if (!response.ok) throw new Error('Could not update interactive reply state');
+async function updateAuto(phone,status,outboundWamid=null){
+ const q=new URLSearchParams({phone_number:"eq."+phone});
+ const r=await rest("whatsmistank_welcome_messages?"+q,"PATCH",{status,outbound_wamid:outboundWamid,updated_at:new Date().toISOString()},"return=minimal");
+ if(!r.ok) throw new Error("Could not update welcome delivery state");
 }
-
-async function saveOutbound(message: Record<string, any>, request: Record<string, any>, result: Record<string, any>, replyText: string) {
-  const wamid = result.messages?.[0]?.id;
-  const response = await rest('whatsmistank_messages', 'POST', {
-    wamid: wamid ?? null,
-    phone_number: message.from,
-    direction: 'outbound',
-    message_type: 'text',
-    message_body: replyText,
-    status: result.messages?.[0]?.message_status ?? 'sent',
-    payload: {
-      request,
-      response: result,
-      interactive_reply: {
-        inbound_wamid: message.id,
-        button_id: message.interactive.button_reply.id,
-      },
-    },
-    updated_at: new Date().toISOString(),
-  }, 'return=minimal');
-  if (!response.ok) throw new Error('Could not persist outbound interactive reply');
+async function autoWelcome(message){
+ if(!message?.from||!message?.id) return {status:"ignored_invalid_message"};
+ const claim=await rest("whatsmistank_welcome_messages?on_conflict=phone_number","POST",{phone_number:message.from,inbound_wamid:message.id,status:"processing"},"resolution=ignore-duplicates,return=representation");
+ if(!claim.ok) throw new Error("Could not claim first-contact welcome");
+ if(!(await claim.json()).length) return {status:"already_processed"};
+ if(!isWithinCustomerServiceWindow(message.timestamp)){await updateAuto(message.from,"failed");return {status:"outside_customer_service_window"};}
+ const payload=buildWelcomePayload(message.from);
+ try{
+   const sent=await sendMeta(payload);
+   try{await saveOutbound(message.from,sent.id,"interactive",payload.interactive.body.text,{request:payload,response:sent.data});}
+   catch(e){console.error("Welcome sent but message history persistence failed:",e.message);}
+   await updateAuto(message.from,"sent",sent.id);
+   return {status:"sent",message_id:sent.id};
+ }catch(e){
+   await updateAuto(message.from,e.httpStatus&&e.httpStatus<500?"failed":"unknown");
+   throw e;
+ }
 }
-
-Deno.serve(async (req: Request) => {
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!service || req.headers.get('authorization') !== 'Bearer ' + service) {
-    return json({ error: 'Forbidden' }, 403);
+async function manualWelcome(to){
+ if(typeof to!=="string"||!/^\\+?\\d{7,15}$/.test(to)) throw new Error("Nomor WhatsApp tidak valid");
+ const q=new URLSearchParams({select:"wamid",phone_number:"eq."+to,direction:"eq.inbound",limit:"1"});
+ const existing=await rest("whatsmistank_messages?"+q,"GET");
+ if(!existing.ok||!(await existing.json()).length) throw new Error("Percakapan pelanggan tidak ditemukan di Inbox");
+ const payload=buildWelcomePayload(to);
+ const sent=await sendMeta(payload);
+ try{await saveOutbound(to,sent.id,"interactive",payload.interactive.body.text,{request:payload,response:sent.data,source:"manual_inbox"});}
+ catch(e){console.error("Manual welcome sent but history persistence failed:",e.message);}
+ return {status:"sent",message_id:sent.id};
+}
+async function interactiveReply(message){
+ if(!isButtonReply(message)||!message.id||!message.from) return {status:"ignored_invalid_message"};
+ const body=getInteractiveReply(message.interactive.button_reply.id);
+ if(!body) return {status:"ignored_unknown_button"};
+ const claim=await rest("whatsmistank_interactive_replies?on_conflict=inbound_wamid","POST",{inbound_wamid:message.id,phone_number:message.from,button_id:message.interactive.button_reply.id,status:"processing"},"resolution=ignore-duplicates,return=representation");
+ if(!claim.ok) throw new Error("Could not claim interactive reply");
+ if(!(await claim.json()).length) return {status:"duplicate"};
+ if(!isWithinCustomerServiceWindow(message.timestamp)){
+  await rest("whatsmistank_interactive_replies?inbound_wamid=eq."+encodeURIComponent(message.id),"PATCH",{status:"skipped",updated_at:new Date().toISOString()},"return=minimal");
+  return {status:"outside_customer_service_window"};
+ }
+ const payload={messaging_product:"whatsapp",recipient_type:"individual",to:message.from,type:"text",text:{preview_url:false,body}};
+ try{
+  const sent=await sendMeta(payload);
+  try{await saveOutbound(message.from,sent.id,"text",body,{request:payload,response:sent.data,interactive_reply:{inbound_wamid:message.id,button_id:message.interactive.button_reply.id}});}
+  catch(e){console.error("Interactive reply sent but history persistence failed:",e.message);}
+  await rest("whatsmistank_interactive_replies?inbound_wamid=eq."+encodeURIComponent(message.id),"PATCH",{status:"sent",outbound_wamid:sent.id,updated_at:new Date().toISOString()},"return=minimal");
+  return {status:"sent",message_id:sent.id};
+ }catch(e){
+  await rest("whatsmistank_interactive_replies?inbound_wamid=eq."+encodeURIComponent(message.id),"PATCH",{status:e.httpStatus&&e.httpStatus<500?"failed":"unknown",updated_at:new Date().toISOString()},"return=minimal");
+  throw e;
+ }
+}
+Deno.serve(async req=>{
+ if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
+ if(req.method!=="POST") return json({error:"Method not allowed"},405);
+ try{
+  const input=await req.json();
+  const action=input?.action;
+  if(action==="auto_welcome"||action==="interactive_reply"){
+   if(req.headers.get("authorization")!=="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) return json({error:"Forbidden"},403);
+   const result=action==="auto_welcome"?await autoWelcome(input.message):await interactiveReply(input.message);
+   return json({success:true,...result});
   }
-
-  let claimedWamid: string | null = null;
-  try {
-    let input: Record<string, any>;
-    try {
-      input = await req.json();
-    } catch {
-      return json({ error: 'Request body must be valid JSON' }, 400);
-    }
-
-    const message = input?.message;
-    if (!isButtonReply(message) || typeof message.id !== 'string' || !message.id || typeof message.from !== 'string' || !message.from) {
-      return json({ error: 'A valid WhatsApp button_reply message is required' }, 400);
-    }
-
-    const replyText = getInteractiveReply(message.interactive.button_reply.id);
-    if (!replyText) return json({ success: true, status: 'ignored_unknown_button' });
-
-    const claimed = await claimInbound(message);
-    if (!claimed) return json({ success: true, status: 'duplicate' });
-    claimedWamid = message.id;
-
-    if (!isWithinCustomerServiceWindow(message.timestamp)) {
-      await updateClaim(message.id, { status: 'skipped' });
-      claimedWamid = null;
-      return json({ success: true, status: 'outside_customer_service_window' });
-    }
-
-    const [accessToken, phoneNumberId, graphVersion] = await Promise.all([
-      config('WHATSAPP_ACCESS_TOKEN'),
-      config('WHATSAPP_PHONE_NUMBER_ID'),
-      config('WHATSAPP_GRAPH_API_VERSION'),
-    ]);
-    if (!accessToken || !phoneNumberId || !graphVersion || !/^v\d+\.\d+$/.test(graphVersion)) {
-      await updateClaim(message.id, { status: 'failed' });
-      claimedWamid = null;
-      return json({ error: 'WhatsApp send configuration is incomplete or invalid' }, 503);
-    }
-
-    const request = {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: message.from,
-      type: 'text',
-      text: { preview_url: false, body: replyText },
-    };
-
-    let response: Response;
-    let result: Record<string, any>;
-    try {
-      response = await fetch('https://graph.facebook.com/' + graphVersion + '/' + phoneNumberId + '/messages', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(15000),
-      });
-      result = await response.json().catch(() => ({}));
-    } catch (error) {
-      await updateClaim(message.id, { status: 'unknown' });
-      claimedWamid = null;
-      console.error('Interactive Reply delivery outcome is unknown:', error instanceof Error ? error.message : 'unknown');
-      return json({ error: 'WhatsApp delivery outcome is unknown; automatic retry suppressed' }, 502);
-    }
-
-    if (!response.ok) {
-      const status = response.status >= 500 ? 'unknown' : 'failed';
-      await updateClaim(message.id, { status });
-      claimedWamid = null;
-      return json({ error: 'WhatsApp rejected the interactive reply', status: response.status }, 502);
-    }
-
-    const outboundWamid = result.messages?.[0]?.id;
-    if (typeof outboundWamid !== 'string' || !outboundWamid) {
-      await updateClaim(message.id, { status: 'unknown' });
-      claimedWamid = null;
-      return json({ error: 'WhatsApp response did not include a message ID' }, 502);
-    }
-
-    try {
-      await saveOutbound(message, request, result, replyText);
-    } catch (error) {
-      console.error('Interactive Reply sent but persistence failed:', error instanceof Error ? error.message : 'unknown');
-    }
-    await updateClaim(message.id, { status: 'sent', outbound_wamid: outboundWamid });
-    claimedWamid = null;
-    return json({ success: true, status: 'sent', message_id: outboundWamid });
-  } catch (error) {
-    if (claimedWamid) {
-      await updateClaim(claimedWamid, { status: 'unknown' }).catch(() => undefined);
-    }
-    console.error('Interactive Reply processing failed:', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'Interactive Reply processing failed' }, 500);
+  if(action==="manual_welcome"){
+   const result=await manualWelcome(input.to);
+   return json({success:true,...result});
   }
+  return json({error:"Unknown action"},400);
+ }catch(e){
+  console.error("WhatsMistank welcome/reply error:",e instanceof Error?e.message:"unknown");
+  return json({error:e instanceof Error?e.message:"Message could not be sent"},e.httpStatus?502:400);
+ }
 });
