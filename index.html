@@ -249,7 +249,8 @@
     app.classList.toggle("chat-open", route === "conversation");
     app.classList.toggle("conversation-active", route === "conversation");
     $("nav-chat").classList.toggle("active", route !== "setting");
-    $("nav-chat").toggleAttribute("aria-current", route !== "setting");
+    if (route !== "setting") $("nav-chat").setAttribute("aria-current", "page");
+    else $("nav-chat").removeAttribute("aria-current");
     $("nav-setting").classList.toggle("active", route === "setting");
     if (route === "setting") $("nav-setting").setAttribute("aria-current", "page");
     else $("nav-setting").removeAttribute("aria-current");
