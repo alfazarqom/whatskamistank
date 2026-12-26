@@ -201,6 +201,7 @@ Deploy fungsi berikut ke project fork dengan source code yang sesuai:
 | --- | --- | --- |
 | `whatsmistank-whatsapp-send-messages` | Kirim text/template message ke Meta dan simpan pesan keluar | `false` |
 | `whatsmistank-whatsapp-webhook` | Verifikasi webhook, validasi signature, simpan pesan masuk/status | `false` |
+| `whatsmistank-interactive-reply` | Routing Button ID, idempotency, dan respons teks otomatis | `true` |
 | `whatsmistank-push` | Registrasi subscription, menyediakan VAPID public key, mengirim push | `false` |
 | `whatsmistank-meta-diagnostics` | Pemeriksaan token dan subscription Meta; opsional | `false` |
 
