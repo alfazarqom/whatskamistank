@@ -86,7 +86,7 @@ async function dispatchPush(m: Record<string, any>, contacts: Record<string, any
   if (!response.ok) throw new Error("Push notification dispatch failed");
 }
 
-async function dispatchInteractiveReply(m: Record<string, any>) {
+async function dispatchInteractiveReply(action: "auto_welcome" | "interactive_reply", m: Record<string, any>) {
   if (!m.id || !m.from) return;
   const base = Deno.env.get("SUPABASE_URL");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -98,7 +98,7 @@ async function dispatchInteractiveReply(m: Record<string, any>) {
       apikey: service,
       Authorization: "Bearer " + service,
     },
-    body: JSON.stringify({ message: m }),
+    body: JSON.stringify({ action, message: m }),
   });
   if (!response.ok) {
     const details = await response.text().catch(() => "");
@@ -141,11 +141,14 @@ Deno.serve(async (req: Request) => {
         const value = change.value ?? {};
         for (const message of value.messages ?? []) {
           await saveInbound(message);
-          if (message.interactive?.type === "button_reply" && typeof message.interactive.button_reply?.id === "string") {
-            EdgeRuntime.waitUntil(dispatchInteractiveReply(message).catch(replyError => {
+          if (message.type === "interactive" && message.interactive?.type === "button_reply" && typeof message.interactive.button_reply?.id === "string") {
+            EdgeRuntime.waitUntil(dispatchInteractiveReply("interactive_reply", message).catch(replyError => {
               console.error("WhatsMistank interactive reply dispatch skipped:", replyError instanceof Error ? replyError.message : "unknown");
             }));
           }
+          EdgeRuntime.waitUntil(dispatchInteractiveReply("auto_welcome", message).catch(welcomeError => {
+            console.error("WhatsMistank automatic welcome dispatch skipped:", welcomeError instanceof Error ? welcomeError.message : "unknown");
+          }));
           EdgeRuntime.waitUntil(dispatchPush(message, value.contacts ?? []).catch(pushError => {
             console.error("WhatsMistank push dispatch skipped:", pushError instanceof Error ? pushError.message : "unknown");
           }));
