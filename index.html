@@ -12,9 +12,17 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     *{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#d1d7db;color:#111b21}
-    .app{height:100%;height:100dvh;display:flex;max-width:1600px;margin:auto;background:#fff;overflow:hidden}
+    .app{height:100%;display:flex;flex-direction:column;max-width:1600px;margin:auto;background:#fff;overflow:hidden}
+    .workspace{display:flex;flex:1;min-height:0;min-width:0;overflow:hidden}
     .sidebar{width:390px;min-width:320px;border-right:1px solid #e9edef;display:flex;flex-direction:column}
     .chat{flex:1;min-width:0;display:flex;flex-direction:column;background:#efeae2}
+    .setting-page{display:none;flex:1;min-width:0;min-height:0;overflow:auto;background:#f7f8fa;padding:24px}
+    .setting-card{max-width:680px;margin:0 auto 16px;background:#fff;border:1px solid #e9edef;border-radius:14px;padding:18px}
+    .bottom-nav{display:flex;flex-shrink:0;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #e9edef;background:#fff}
+    .nav-item{min-width:112px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:10px;color:#667781;font-size:14px}
+    .nav-item.active{background:#e7f5f1;color:#008f72;font-weight:600}
+    .app.settings-open .sidebar,.app.settings-open .chat{display:none}
+    .app.settings-open .setting-page{display:block}
     .chat-bg{background-color:#efeae2;background-image:radial-gradient(rgba(11,20,26,.045) .7px,transparent .7px);background-size:18px 18px}
     .scroll{overflow:auto;min-height:0;flex:1}
     .bubble{max-width:min(78%,520px);padding:8px 10px;border-radius:8px;box-shadow:0 1px 1px #0001;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -23,17 +31,15 @@
     .avatar{width:48px;height:48px;border-radius:50%;background:#dfe5e7;display:grid;place-items:center;color:#54656f;font-weight:600;flex-shrink:0}
     .icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#54656f}.icon-btn:hover{background:#f0f2f5}
     input,button{font:inherit}button:disabled{opacity:.5;cursor:not-allowed}
-    @media(max-width:700px){.app{height:100%;height:100dvh}.sidebar{width:100%;min-width:0;border:0}.chat{display:none}.app.chat-open .sidebar{display:none}.app.chat-open .chat{display:flex}.bubble{max-width:88%}}
+    @media(max-width:700px){.sidebar{width:100%;min-width:0;border:0}.chat{display:none}.app.chat-open .sidebar{display:none}.app.chat-open .chat{display:flex}.app.settings-open .sidebar,.app.settings-open .chat{display:none}.setting-page{padding:18px 14px}.bottom-nav{justify-content:space-around}.nav-item{flex:1;max-width:180px}.bubble{max-width:88%}}
   </style>
 </head>
 <body>
 <div id="app" class="app">
+  <div class="workspace">
   <aside class="sidebar">
     <header class="h-16 px-4 flex items-center justify-between bg-[#f0f2f5]">
       <div class="flex items-center gap-3"><img src="./icon.svg" class="w-10 h-10" alt=""><div><div class="font-semibold">WhatsMistank</div><div class="text-xs text-[#667781]">WhatsApp Inbox</div></div></div>
-      <button id="push-notifications" class="icon-btn" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">
-        <svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-      </button>
       <button id="refresh" class="icon-btn" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" width="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>
     </header>
     <div class="p-3 border-b border-[#e9edef]"><div class="bg-[#f0f2f5] rounded-lg px-3 flex items-center gap-3"><svg viewBox="0 0 24 24" width="18" fill="none" stroke="#667781" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input id="search" class="w-full bg-transparent py-2.5 outline-none text-sm" placeholder="Cari atau mulai chat" aria-label="Cari chat"></div></div>
@@ -54,6 +60,29 @@
       <button id="send" class="w-11 h-11 rounded-full bg-[#00a884] text-white grid place-items-center disabled:opacity-40" aria-label="Kirim" disabled><svg viewBox="0 0 24 24" width="21" fill="currentColor"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
     </form>
   </main>
+  <section id="setting-page" class="setting-page" aria-label="Pengaturan">
+    <div class="max-w-2xl mx-auto">
+      <h1 class="text-xl font-semibold mb-1">Setting</h1>
+      <p class="text-sm text-[#667781] mb-6">Pengaturan aplikasi WhatsMistank.</p>
+      <section class="setting-card">
+        <div class="font-semibold mb-1">Push Notification</div>
+        <p class="text-sm text-[#667781] mb-4">Terima notifikasi saat ada pesan WhatsApp masuk, termasuk ketika aplikasi berada di background.</p>
+        <button id="push-notifications" class="rounded-lg bg-[#00a884] text-white px-4 py-2.5 text-sm font-medium">Aktifkan Push Notification</button>
+        <p id="push-status" class="text-xs text-[#667781] mt-3" aria-live="polite">Memeriksa status notifikasi…</p>
+      </section>
+      <section class="setting-card">
+        <div class="font-semibold mb-1">Install Application</div>
+        <p class="text-sm text-[#667781] mb-4">Pasang WhatsMistank di perangkat Android agar dapat dibuka seperti aplikasi.</p>
+        <button id="install-app" class="rounded-lg bg-[#075e54] text-white px-4 py-2.5 text-sm font-medium">Install WhatsMistank</button>
+        <p id="install-status" class="text-xs text-[#667781] mt-3" aria-live="polite">Memeriksa opsi instalasi…</p>
+      </section>
+    </div>
+  </section>
+  </div>
+  <nav class="bottom-nav" aria-label="Navigasi utama">
+    <button id="nav-chat" class="nav-item active" aria-current="page"><span aria-hidden="true">▣</span> Chat</button>
+    <button id="nav-setting" class="nav-item"><span aria-hidden="true">⚙</span> Setting</button>
+  </nav>
 </div>
 <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#202c33] text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
 <script>
@@ -66,11 +95,30 @@
   const $ = (id) => document.getElementById(id);
   const state = { messages: [], selected: null, search: "" };
   let serviceWorkerRegistration = null;
+  let deferredInstallPrompt = null;
   function updatePushButton(active) {
     const button = $("push-notifications");
+    button.textContent = active ? "Push Notification Aktif" : "Aktifkan Push Notification";
     button.title = active ? "Notifikasi aktif" : "Aktifkan notifikasi";
-    button.setAttribute("aria-label", button.title);
-    button.style.color = active ? "#00a884" : "";
+    button.style.background = active ? "#e7f5f1" : "#00a884";
+    button.style.color = active ? "#008f72" : "#fff";
+    $("push-status").textContent = active ? "Notifikasi aktif di perangkat ini." : (Notification.permission === "denied" ? "Izin notifikasi diblokir di pengaturan browser." : "Notifikasi belum diaktifkan di perangkat ini.");
+  }
+  function updateInstallStatus() {
+    const installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const button = $("install-app");
+    if (installed) {
+      button.disabled = true;
+      button.textContent = "Aplikasi Sudah Terpasang";
+      $("install-status").textContent = "WhatsMistank sudah terpasang di perangkat ini.";
+    } else if (deferredInstallPrompt) {
+      button.disabled = false;
+      button.textContent = "Install WhatsMistank";
+      $("install-status").textContent = "WhatsMistank siap dipasang di perangkat ini.";
+    } else {
+      button.disabled = false;
+      $("install-status").textContent = "Jika prompt belum tersedia, gunakan menu browser lalu pilih Install app atau Add to Home screen.";
+    }
   }
   function base64UrlToUint8Array(value) {
     const padding = "=".repeat((4 - value.length % 4) % 4);
@@ -158,6 +206,33 @@
     if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
   }
   $("push-notifications").addEventListener("click", enablePushNotifications);
+  $("nav-chat").addEventListener("click", () => {
+    $("app").classList.remove("settings-open", "chat-open");
+    $("nav-chat").classList.add("active"); $("nav-chat").setAttribute("aria-current", "page");
+    $("nav-setting").classList.remove("active"); $("nav-setting").removeAttribute("aria-current");
+  });
+  $("nav-setting").addEventListener("click", () => {
+    $("app").classList.remove("chat-open"); $("app").classList.add("settings-open");
+    $("nav-setting").classList.add("active"); $("nav-setting").setAttribute("aria-current", "page");
+    $("nav-chat").classList.remove("active"); $("nav-chat").removeAttribute("aria-current");
+    updateInstallStatus();
+  });
+  $("install-app").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) {
+      toast("Opsi instalasi belum tersedia. Gunakan menu browser untuk Install app.");
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (choice.outcome === "accepted") toast("Permintaan instalasi diterima");
+    updateInstallStatus();
+  });
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault(); deferredInstallPrompt = event; updateInstallStatus();
+  });
+  window.addEventListener("appinstalled", () => { deferredInstallPrompt = null; updateInstallStatus(); toast("WhatsMistank berhasil dipasang"); });
+  updateInstallStatus();
   $("search").addEventListener("input",e=>{state.search=e.target.value;renderList();});
   $("refresh").addEventListener("click",loadMessages);
   $("back").addEventListener("click",()=>$("app").classList.remove("chat-open"));
