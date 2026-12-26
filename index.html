@@ -98,12 +98,20 @@
   let deferredInstallPrompt = null;
   function updatePushButton(active) {
     const button = $("push-notifications");
+    const permission = "Notification" in window ? Notification.permission : "unsupported";
     button.textContent = active ? "Push Notification Aktif" : "Aktifkan Push Notification";
     button.title = active ? "Notifikasi aktif" : "Aktifkan notifikasi";
     button.style.background = active ? "#e7f5f1" : "#00a884";
     button.style.color = active ? "#008f72" : "#fff";
-    $("push-status").textContent = active ? "Notifikasi aktif di perangkat ini." : (Notification.permission === "denied" ? "Izin notifikasi diblokir di pengaturan browser." : "Notifikasi belum diaktifkan di perangkat ini.");
+    $("push-status").textContent = active
+      ? "Notifikasi aktif di perangkat ini."
+      : permission === "denied"
+        ? "Izin notifikasi diblokir di pengaturan browser."
+        : permission === "unsupported"
+          ? "Browser ini tidak mendukung notifikasi."
+          : "Notifikasi belum diaktifkan di perangkat ini.";
   }
+  updatePushButton(false);
   function updateInstallStatus() {
     const installed = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
     const button = $("install-app");
