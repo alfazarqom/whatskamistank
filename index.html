@@ -547,7 +547,8 @@
   $("composer").addEventListener("submit",async e=>{
     e.preventDefault();
     const text=$("message-input").value.trim();
-    if(!state.selected || (!selectedImage && !text))return;
+    const sendingImage=!!selectedImage;
+    if(!state.selected || (!sendingImage && !text))return;
     $("send").disabled=true;
     $("attach-image").disabled=true;
     try{
@@ -565,8 +566,8 @@
       const res=await fetch(SEND_URL,options);
       const data=await res.json(); if(!res.ok)throw new Error(data.error||"Pesan gagal dikirim");
       $("message-input").value="";
-      if(selectedImage)clearSelectedImage();
-      toast(selectedImage ? "Gambar berhasil dikirim" : "Pesan dikirim");
+      if(sendingImage)clearSelectedImage();
+      toast(sendingImage ? "Gambar berhasil dikirim" : "Pesan dikirim");
       await loadMessages();
     }catch(err){toast(err.message||"Gagal mengirim pesan");}
     finally{$("send").disabled=!state.selected;$("attach-image").disabled=!state.selected;}
