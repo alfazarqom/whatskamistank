@@ -201,7 +201,7 @@ Deploy fungsi berikut ke project fork dengan source code yang sesuai:
 | --- | --- | --- |
 | `whatsmistank-whatsapp-send-messages` | Kirim text/template message ke Meta dan simpan pesan keluar | `false` |
 | `whatsmistank-whatsapp-webhook` | Verifikasi webhook, validasi signature, simpan pesan masuk/status | `false` |
-| `whatsmistank-interactive-reply` | Routing Button ID, idempotency, dan respons teks otomatis | `true` |
+| `whatsmistank-interactive-reply` | Pesan pembuka otomatis/manual dan routing Button ID | `false` (service-role check untuk webhook; manual inbox memakai publishable key) |
 | `whatsmistank-push` | Registrasi subscription, menyediakan VAPID public key, mengirim push | `false` |
 | `whatsmistank-meta-diagnostics` | Pemeriksaan token dan subscription Meta; opsional | `false` |
 
@@ -329,3 +329,15 @@ Semua credential privat harus tetap berada di sisi server/database dengan akses 
 - Status `unknown` tidak dicoba ulang otomatis karena hasil request ke Meta bisa tidak diketahui; ini mencegah duplikasi pesan.
 - Respons hanya dikirim jika timestamp pesan masih berada dalam customer service window 24 jam.
 - Push Notification v1.1, UI, dan fitur gambar tidak diubah.
+
+
+## 13. Pesan Pembuka Otomatis dan Manual
+
+- Pesan pembuka v1.0 dikirim otomatis satu kali per nomor pelanggan pada pesan inbound pertama.
+- Admin dapat mengirim ulang pesan pembuka yang sama melalui tombol **Kirim Pesan Pembuka** di header percakapan Inbox.
+- Isi pesan dan Button ID tetap: `mulai_persiapan`, `konsultasi_ustadz`, `informasi_persiapan`.
+- Judul tombol kedua yang digunakan pada payload Meta adalah `Konsultasi Ustadz` agar memenuhi batas panjang judul Reply Button. Button ID tidak berubah.
+- Tabel privat `whatsmistank_welcome_messages` memakai unique `phone_number` untuk mencegah pengiriman otomatis berulang.
+- Fungsi `whatsmistank-interactive-reply` menerima action internal `auto_welcome` dan `interactive_reply` hanya dengan bearer service-role. Action `manual_welcome` dipanggil dari Inbox dan hanya menerima nomor yang sudah memiliki pesan inbound tersimpan.
+- Endpoint manual menggunakan `verify_jwt=false` karena aplikasi Inbox saat ini belum memakai login; endpoint hanya mengirim payload pesan pembuka tetap dan tidak menerima teks/payload bebas. Batasi akses aplikasi Inbox sesuai model deployment Anda.
+- Tes kontrak tersedia di `supabase/functions/whatsmistank-interactive-reply/_shared/interactive-reply.test.mjs` dan dapat dijalankan dengan `node --test`.
