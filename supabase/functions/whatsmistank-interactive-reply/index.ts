@@ -36,6 +36,10 @@ async function updateAuto(phone,status,outboundWamid=null){
 }
 async function autoWelcome(message){
  if(!message?.from||!message?.id) return {status:"ignored_invalid_message"};
+ const priorQuery=new URLSearchParams({select:"wamid",phone_number:"eq."+message.from,direction:"eq.inbound",wamid:"neq."+message.id,limit:"1"});
+ const prior=await rest("whatsmistank_messages?"+priorQuery,"GET");
+ if(!prior.ok) throw new Error("Could not check customer message history");
+ if((await prior.json()).length) return {status:"existing_customer"};
  const claim=await rest("whatsmistank_welcome_messages?on_conflict=phone_number","POST",{phone_number:message.from,inbound_wamid:message.id,status:"processing"},"resolution=ignore-duplicates,return=representation");
  if(!claim.ok) throw new Error("Could not claim first-contact welcome");
  if(!(await claim.json()).length) return {status:"already_processed"};
