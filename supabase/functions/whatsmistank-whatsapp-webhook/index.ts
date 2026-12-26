@@ -86,6 +86,26 @@ async function dispatchPush(m: Record<string, any>, contacts: Record<string, any
   if (!response.ok) throw new Error("Push notification dispatch failed");
 }
 
+async function dispatchInteractiveReply(m: Record<string, any>) {
+  if (!m.id || !m.from) return;
+  const base = Deno.env.get("SUPABASE_URL");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!base || !service) throw new Error("Supabase runtime configuration is unavailable");
+  const response = await fetch(new URL("/functions/v1/whatsmistank-interactive-reply", base), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: service,
+      Authorization: "Bearer " + service,
+    },
+    body: JSON.stringify({ message: m }),
+  });
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error("Interactive Reply dispatch failed: " + response.status + " " + details.slice(0, 200));
+  }
+}
+
 async function updateStatus(s: Record<string, any>) {
   if (!s.id) return;
   const q = new URLSearchParams({ wamid: `eq.${s.id}` });
@@ -121,6 +141,11 @@ Deno.serve(async (req: Request) => {
         const value = change.value ?? {};
         for (const message of value.messages ?? []) {
           await saveInbound(message);
+          if (message.interactive?.type === "button_reply" && typeof message.interactive.button_reply?.id === "string") {
+            EdgeRuntime.waitUntil(dispatchInteractiveReply(message).catch(replyError => {
+              console.error("WhatsMistank interactive reply dispatch skipped:", replyError instanceof Error ? replyError.message : "unknown");
+            }));
+          }
           EdgeRuntime.waitUntil(dispatchPush(message, value.contacts ?? []).catch(pushError => {
             console.error("WhatsMistank push dispatch skipped:", pushError instanceof Error ? pushError.message : "unknown");
           }));

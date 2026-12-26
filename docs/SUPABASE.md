@@ -2,7 +2,7 @@
 
 Panduan ini menjelaskan cara menghubungkan fork WhatsMistank ke **Supabase project milik Anda sendiri**. Jangan menggunakan URL, API key, database, WhatsApp credentials, atau VAPID keys milik pemilik repository.
 
-> **Status kelengkapan saat ini:** dokumentasi dan skema database di bawah merujuk pada backend WhatsMistank yang sedang digunakan. Namun, repository ini saat ini belum menyimpan folder `supabase/migrations/` maupun source code `supabase/functions/`. Karena itu, SQL dasar dapat dibuat dari panduan ini, tetapi Edge Functions dan RPC Push belum dapat di-deploy secara mandiri hanya dengan melakukan fork repository. Bagian yang membutuhkan source yang belum tersedia ditandai secara eksplisit.
+> **Status kelengkapan saat ini:** repository menyimpan source Edge Functions WhatsMistank di `supabase/functions/` dan migration Interactive Reply di `supabase/migrations/`. Source pada repository perlu tetap dibandingkan dengan versi runtime sebelum deployment ulang fungsi yang sudah aktif.
 
 ## 1. Arsitektur dan komponen
 
@@ -204,7 +204,7 @@ Deploy fungsi berikut ke project fork dengan source code yang sesuai:
 | `whatsmistank-push` | Registrasi subscription, menyediakan VAPID public key, mengirim push | `false` |
 | `whatsmistank-meta-diagnostics` | Pemeriksaan token dan subscription Meta; opsional | `false` |
 
-**Penting — source belum ada di repository:** saat panduan ini ditulis, folder source function di atas belum tersedia dalam GitHub repository. Daftar nama dan perilaku tersebut berasal dari inspeksi backend yang berjalan, bukan dari source yang dapat di-deploy melalui fork. Jangan menjalankan perintah deploy dengan asumsi folder function sudah ada. Source function harus terlebih dahulu disediakan di repository atau diperoleh secara terpisah dari pemelihara project.
+**Penting:** source untuk fungsi yang tercantum harus ditinjau terhadap versi runtime project sebelum deployment. Jangan melakukan deploy massal seluruh fungsi hanya untuk memperbarui satu fungsi; deploy hanya fungsi yang memang berubah.
 
 Setelah source tersedia, pola deployment dengan Supabase CLI adalah:
 
@@ -316,3 +316,15 @@ Semua credential privat harus tetap berada di sisi server/database dengan akses 
 - [Supabase CLI](https://supabase.com/docs/reference/cli/introduction)
 - [Meta: WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api/)
 - [Meta: Webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/)
+
+
+## 12. Interactive Reply v1.2
+
+- Webhook meneruskan hanya event `interactive.button_reply` ke `whatsmistank-interactive-reply` setelah pesan inbound berhasil disimpan.
+- Fungsi baru memerlukan JWT dan memeriksa bahwa bearer token sama persis dengan `SUPABASE_SERVICE_ROLE_KEY` milik runtime. Kredensial ini hanya digunakan server-to-server dan tidak boleh masuk ke frontend.
+- Routing menggunakan Button ID `mulai_persiapan`, `konsultasi_ustadz`, dan `informasi_persiapan`; judul tombol bukan identifier.
+- Respons dikirim langsung melalui WhatsApp Graph API. Fungsi `whatsmistank-whatsapp-send-messages` v4 tidak diubah.
+- Tabel privat `whatsmistank_interactive_replies` mencatat satu proses per `inbound_wamid` dengan UNIQUE constraint dan RLS aktif tanpa policy client.
+- Status `unknown` tidak dicoba ulang otomatis karena hasil request ke Meta bisa tidak diketahui; ini mencegah duplikasi pesan.
+- Respons hanya dikirim jika timestamp pesan masih berada dalam customer service window 24 jam.
+- Push Notification v1.1, UI, dan fitur gambar tidak diubah.
