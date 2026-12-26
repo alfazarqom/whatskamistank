@@ -13,22 +13,44 @@
   <style>
     *{box-sizing:border-box}html,body{height:100%;margin:0}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#d1d7db;color:#111b21}
     .app{height:100%;display:flex;flex-direction:column;max-width:1600px;margin:auto;background:#fff;overflow:hidden;position:relative}
-    .app-header{flex-shrink:0}
-    .main-content{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden}
+    .header-container{display:grid;grid-template-columns:390px minmax(0,1fr);flex-shrink:0;background:#f0f2f5}
+    .global-header,.chat-header{height:64px;min-width:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#f0f2f5;border-bottom:1px solid #e9edef}
+    .global-header{border-right:1px solid #e9edef}
+    .chat-header{justify-content:flex-start;gap:12px}
+    .main-content{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
     .workspace{display:flex;flex:1;min-height:0;min-width:0;overflow:hidden}
-    .bottom-action{flex-shrink:0}
-    .sidebar{width:390px;min-width:320px;border-right:1px solid #e9edef;display:flex;flex-direction:column}
-    .chat{flex:1;min-width:0;display:flex;flex-direction:column;background:#efeae2}
-    .setting-page{display:none;flex:1;min-width:0;min-height:0;overflow:visible;background:#f7f8fa;padding:24px}
+    .sidebar{width:390px;min-width:320px;border-right:1px solid #e9edef;display:flex;flex-direction:column;min-height:0}
+    .chat-content{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#efeae2}
+    .setting-page{display:none;flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;background:#f7f8fa;padding:24px}
     .setting-card{max-width:680px;margin:0 auto 16px;background:#fff;border:1px solid #e9edef;border-radius:14px;padding:18px}
+    .bottom-container{display:flex;flex-direction:column;flex-shrink:0;background:#fff}
+    .chat-composer{display:none;min-height:68px;padding:12px 12px;background:#f0f2f5;align-items:center;gap:12px}
+    .app.conversation-active .chat-composer{display:flex}
+    .bottom-action{flex-shrink:0}
     .bottom-nav{display:flex;flex-shrink:0;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #e9edef;background:#fff}
+    .app.conversation-active .bottom-nav{display:none}
     .nav-item{min-width:112px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:10px;color:#667781;font-size:14px}
     .nav-item.active{background:#e7f5f1;color:#008f72;font-weight:600}
-    .app.settings-open .sidebar,.app.settings-open .chat{display:none}
-    .app.settings-open .workspace{flex:0 0 auto;min-height:min-content;overflow:visible}
+    .app.settings-open .sidebar,.app.settings-open .chat-content{display:none}
     .app.settings-open .setting-page{display:block}
     .chat-bg{background-color:#efeae2;background-image:radial-gradient(rgba(11,20,26,.045) .7px,transparent .7px);background-size:18px 18px}
     .scroll{overflow:auto;min-height:0;flex:1}
+    @media(max-width:700px){
+      .header-container{display:block}
+      .global-header{display:flex;border-right:0}
+      .chat-header{display:none}
+      .app.chat-open .global-header{display:none}
+      .app.chat-open .chat-header{display:flex}
+      .sidebar{width:100%;min-width:0;border:0}
+      .chat-content{display:none}
+      .app.chat-open .sidebar{display:none}
+      .app.chat-open .chat-content{display:flex}
+      .app.settings-open .sidebar,.app.settings-open .chat-content{display:none}
+      .setting-page{padding:18px 14px}
+      .bottom-nav{justify-content:space-around}
+      .nav-item{flex:1;max-width:180px}
+      .bubble{max-width:88%}
+    }
     .bubble{max-width:min(78%,520px);padding:8px 10px;border-radius:8px;box-shadow:0 1px 1px #0001;white-space:pre-wrap;overflow-wrap:anywhere}
     .incoming{background:#fff;border-top-left-radius:2px}.outgoing{background:#d9fdd3;border-top-right-radius:2px}
     .contact.active{background:#f0f2f5}.contact:hover{background:#f5f6f6}
@@ -40,10 +62,17 @@
 </head>
 <body>
 <div id="app" class="app">
-  <header class="app-header h-16 px-4 flex items-center justify-between bg-[#f0f2f5] border-b border-[#e9edef]">
-    <div class="flex items-center gap-3"><img src="./icon.svg" class="w-10 h-10" alt=""><div><div class="font-semibold">WhatsMistank</div><div class="text-xs text-[#667781]">WhatsApp Inbox</div></div></div>
-    <button id="refresh" class="icon-btn" aria-label="Refresh" title="Refresh"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>
-  </header>
+  <div id="header-container" class="header-container">
+    <header class="global-header">
+      <div class="flex items-center gap-3"><img src="./icon.svg" class="w-10 h-10" alt=""><div><div class="font-semibold">WhatsMistank</div><div class="text-xs text-[#667781]">WhatsApp Inbox</div></div></div>
+      <button id="refresh" class="icon-btn" aria-label="Refresh" title="Refresh"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button>
+    </header>
+    <header class="chat-header">
+      <button id="back" class="icon-btn md:hidden" aria-label="Kembali"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+      <div id="chat-avatar" class="avatar">W</div>
+      <div class="min-w-0"><div id="chat-name" class="font-semibold truncate">Pilih percakapan</div><div id="chat-subtitle" class="text-xs text-[#667781]">WhatsMistank</div></div>
+    </header>
+  </div>
   <div id="main-content" class="main-content">
   <div class="workspace">
   <aside class="sidebar">
@@ -52,19 +81,10 @@
     <div id="chat-list" class="scroll"></div>
     <div class="px-4 py-3 text-xs text-[#667781] border-t border-[#e9edef] flex justify-between"><span id="connection">Menghubungkan…</span><span id="count">0 chat</span></div>
   </aside>
-  <main class="chat">
-    <header class="h-16 px-4 flex items-center gap-3 bg-[#f0f2f5] border-b border-[#e9edef]">
-      <button id="back" class="icon-btn md:hidden" aria-label="Kembali"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
-      <div id="chat-avatar" class="avatar">W</div>
-      <div class="min-w-0"><div id="chat-name" class="font-semibold truncate">Pilih percakapan</div><div id="chat-subtitle" class="text-xs text-[#667781]">WhatsMistank</div></div>
-    </header>
+  <main class="chat-content">
     <section id="messages" class="scroll chat-bg p-4 sm:px-8 flex flex-col gap-2">
       <div id="empty" class="m-auto text-center text-[#667781]"><div class="text-lg font-light mb-2">WhatsMistank Web</div><p class="text-sm">Pilih percakapan untuk melihat pesan.</p></div>
     </section>
-    <form id="composer" class="min-h-[68px] px-3 sm:px-5 py-3 flex items-center gap-3 bg-[#f0f2f5]">
-      <input id="message-input" class="flex-1 min-w-0 rounded-lg bg-white px-4 py-3 outline-none text-sm" placeholder="Pilih percakapan terlebih dahulu" autocomplete="off" disabled>
-      <button id="send" class="w-11 h-11 rounded-full bg-[#00a884] text-white grid place-items-center disabled:opacity-40" aria-label="Kirim" disabled><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
-    </form>
   </main>
   <section id="setting-page" class="setting-page" aria-label="Pengaturan">
     <div class="max-w-2xl mx-auto">
@@ -86,11 +106,17 @@
   </section>
   </div>
   </div>
-  <div id="bottom-action" class="bottom-action" hidden></div>
-  <nav class="bottom-nav" aria-label="Navigasi utama">
+  <div id="bottom-container" class="bottom-container">
+    <form id="composer" class="chat-composer">
+      <input id="message-input" class="flex-1 min-w-0 rounded-lg bg-white px-4 py-3 outline-none text-sm" placeholder="Pilih percakapan terlebih dahulu" autocomplete="off" disabled>
+      <button id="send" class="w-11 h-11 rounded-full bg-[#00a884] text-white grid place-items-center disabled:opacity-40" aria-label="Kirim" disabled><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+    </form>
+    <div id="bottom-action" class="bottom-action" hidden></div>
+    <nav class="bottom-nav" aria-label="Navigasi utama">
     <button id="nav-chat" class="nav-item active" aria-current="page"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H7l-4 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/><path d="M8 10h8M8 14h5"/></svg> Chat</button>
     <button id="nav-setting" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.78.58l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.78-.58l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.04v-3.4l.08-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.78-.58l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.78.58l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 12l.08.04v3.4Z"/></svg> Setting</button>
-  </nav>
+    </nav>
+  </div>
 </div>
 <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#202c33] text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
 <script>
@@ -212,7 +238,7 @@
     $("message-input").disabled=!state.selected; $("send").disabled=!state.selected;
     $("message-input").placeholder=state.selected?"Ketik pesan":"Pilih percakapan terlebih dahulu";
   }
-  function selectChat(phone){ state.selected=phone; $("app").classList.add("chat-open"); renderList(); renderMessages(); $("message-input").focus(); }
+  function selectChat(phone){ state.selected=phone; $("app").classList.add("chat-open","conversation-active"); renderList(); renderMessages(); $("message-input").focus(); }
   async function loadMessages(){
     $("connection").textContent="Memuat pesan…";
     const {data,error}=await client.from("whatsmistank_messages").select("*").order("created_at",{ascending:true}).limit(2000);
@@ -223,12 +249,12 @@
   }
   $("push-notifications").addEventListener("click", enablePushNotifications);
   $("nav-chat").addEventListener("click", () => {
-    $("app").classList.remove("settings-open", "chat-open");
+    $("app").classList.remove("settings-open", "chat-open", "conversation-active");
     $("nav-chat").classList.add("active"); $("nav-chat").setAttribute("aria-current", "page");
     $("nav-setting").classList.remove("active"); $("nav-setting").removeAttribute("aria-current");
   });
   $("nav-setting").addEventListener("click", () => {
-    $("app").classList.remove("chat-open"); $("app").classList.add("settings-open");
+    $("app").classList.remove("chat-open", "conversation-active"); $("app").classList.add("settings-open");
     $("nav-setting").classList.add("active"); $("nav-setting").setAttribute("aria-current", "page");
     $("nav-chat").classList.remove("active"); $("nav-chat").removeAttribute("aria-current");
     updateInstallStatus();
@@ -251,7 +277,7 @@
   updateInstallStatus();
   $("search").addEventListener("input",e=>{state.search=e.target.value;renderList();});
   $("refresh").addEventListener("click",loadMessages);
-  $("back").addEventListener("click",()=>$("app").classList.remove("chat-open"));
+  $("back").addEventListener("click",()=>{ $("app").classList.remove("chat-open"); });
   $("composer").addEventListener("submit",async e=>{
     e.preventDefault(); const text=$("message-input").value.trim(); if(!text||!state.selected)return;
     $("send").disabled=true;
