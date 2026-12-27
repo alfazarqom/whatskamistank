@@ -1,4 +1,11 @@
-const CACHE = "whatsmistank-shell-v5";
+importScripts("./config/supabase.js");
+
+const SUPABASE_CONFIG = self.WHATSMISTANK_SUPABASE_CONFIG || {};
+const SUPABASE_URL = String(SUPABASE_CONFIG.url || "").replace(/\/+$/, "");
+const SUPABASE_KEY = String(SUPABASE_CONFIG.publishableKey || "");
+const PUSH_ENDPOINT = SUPABASE_URL ? SUPABASE_URL + "/functions/v1/whatsmistank-push" : "";
+
+const CACHE = "whatsmistank-shell-v6";
 const EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com/",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
@@ -6,6 +13,7 @@ const EXTERNAL_ASSETS = [
 const SHELL = [
   "./",
   "./index.html",
+  "./config/supabase.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
@@ -93,9 +101,6 @@ self.addEventListener("fetch", event => {
   })());
 });
 
-const PUSH_ENDPOINT = "https://mvwflakurihhakdrlteg.supabase.co/functions/v1/whatsmistank-push";
-const PUSH_API_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
-
 function pushBase64UrlToBytes(value) {
   const padding = "=".repeat((4 - value.length % 4) % 4);
   const raw = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
@@ -103,9 +108,10 @@ function pushBase64UrlToBytes(value) {
 }
 
 async function syncPushSubscription(subscription) {
+  if (!PUSH_ENDPOINT || !SUPABASE_KEY) throw new Error("Supabase configuration is missing");
   const response = await fetch(PUSH_ENDPOINT, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "apikey": PUSH_API_KEY },
+    headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY },
     body: JSON.stringify({ action: "subscribe", subscription: subscription.toJSON() })
   });
   if (!response.ok) throw new Error("Push subscription sync failed: " + response.status);
@@ -113,17 +119,18 @@ async function syncPushSubscription(subscription) {
 
 self.addEventListener("pushsubscriptionchange", event => {
   event.waitUntil((async () => {
+    if (!PUSH_ENDPOINT || !SUPABASE_KEY) return;
     if (event.oldSubscription?.endpoint) {
       await fetch(PUSH_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "apikey": PUSH_API_KEY },
+        headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY },
         body: JSON.stringify({ action: "unsubscribe", endpoint: event.oldSubscription.endpoint })
       }).catch(() => {});
     }
 
     let subscription = event.newSubscription || await self.registration.pushManager.getSubscription();
     if (!subscription) {
-      const configResponse = await fetch(PUSH_ENDPOINT, { headers: { "apikey": PUSH_API_KEY } });
+      const configResponse = await fetch(PUSH_ENDPOINT, { headers: { "apikey": SUPABASE_KEY } });
       const config = await configResponse.json();
       if (!configResponse.ok || !config.publicKey) throw new Error("Push VAPID configuration unavailable");
       subscription = await self.registration.pushManager.subscribe({

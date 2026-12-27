@@ -1,72 +1,44 @@
 # WhatsMistank
 
-WhatsMistank adalah aplikasi WhatsApp inbox berbasis web/PWA untuk mengelola percakapan WhatsApp melalui WhatsApp Cloud API.
+WhatsMistank adalah aplikasi WhatsApp Inbox berbasis web/PWA untuk mengelola percakapan melalui WhatsApp Cloud API.
 
-## Teknologi saat ini
+## Teknologi
+- HTML, CSS, dan JavaScript static.
+- PWA, manifest, dan Service Worker.
+- Supabase Database, Realtime, Vault, dan Edge Functions.
+- WhatsApp Cloud API.
+- GitHub Pages via GitHub Actions.
 
-Versi repository saat ini menggunakan pendekatan **static website**:
+Frontend tidak memerlukan React, Vite, atau build step.
 
-- HTML, CSS, dan JavaScript.
-- Entry point aplikasi: `index.html`.
-- Progressive Web App (PWA) dengan `manifest.json` dan `service-worker.js`.
-- Hosting frontend melalui **GitHub Pages**.
-- Supabase sebagai backend untuk database, Realtime, dan Edge Functions.
-- WhatsApp Cloud API untuk integrasi pesan.
+## Fork dan instalasi
+1. Fork repository.
+2. Buat Supabase project Anda sendiri.
+3. Isi Project URL dan Publishable Key **satu kali** di `config/supabase.js`.
+4. Jalankan seluruh migration di `supabase/migrations/`.
+5. Deploy lima Edge Functions dari `supabase/functions/`.
+6. Hubungkan WhatsApp Cloud API milik Anda.
+7. Aktifkan Push Notification.
+8. Atur GitHub Pages → Source: **GitHub Actions**.
 
-Artinya, aplikasi saat ini **belum menggunakan React atau Vite**. Frontend dapat dijalankan sebagai file static dan dipublikasikan melalui GitHub Pages tanpa proses build frontend.
-
-## Hosting dengan GitHub Pages
-
-Untuk menjalankan fork Anda:
-
-1. Fork repository ini ke akun GitHub Anda.
-2. Sesuaikan konfigurasi Supabase di `index.html` dengan project Supabase milik Anda.
-3. Ikuti panduan [Supabase Setup untuk Fork](docs/SUPABASE.md).
-4. Buka repository fork → **Settings → Pages**.
-5. Pilih branch `main` dan folder `/ (root)` sebagai source GitHub Pages.
-6. Simpan pengaturan dan buka URL GitHub Pages yang diberikan GitHub.
-
-Pastikan konfigurasi backend, WhatsApp Cloud API, dan Push Notification milik Anda sudah disiapkan sebelum menguji seluruh fitur.
-
-## Struktur utama
-
-```text
-.
-├── index.html          # Frontend HTML/CSS/JavaScript
-├── manifest.json       # Konfigurasi PWA
-├── service-worker.js   # Cache, offline support, dan push notification
-├── icon.svg
-├── icon-192.png
-├── icon-512.png
-└── docs/
-    └── SUPABASE.md     # Panduan setup Supabase untuk repository fork
-```
-
-## Upgrade frontend ke React + Vite
-
-Implementasi saat ini sengaja tetap menggunakan HTML static. Jika kebutuhan aplikasi berkembang, frontend **dapat di-upgrade ke React + Vite** sebagai tahap pengembangan berikutnya.
-
-Upgrade tersebut merupakan opsi pengembangan, bukan persyaratan untuk menjalankan versi saat ini. Jika dilakukan, beberapa hal perlu disesuaikan:
-
-- Memindahkan UI dan interaksi dari `index.html` ke komponen dan halaman React.
-- Menggunakan Vite untuk development server dan production build.
-- Mengatur output build Vite (umumnya folder `dist`) sebagai artifact yang dipublikasikan oleh GitHub Pages.
-- Mengatur Vite `base` sesuai URL repository GitHub Pages, terutama untuk repository project pages.
-- Memindahkan konfigurasi frontend ke environment variables Vite bila diperlukan. Variabel dengan prefix `VITE_` akan ikut terekspos ke browser; hanya gunakan untuk nilai publik seperti Supabase Project URL dan Publishable Key.
-- Menyesuaikan registrasi Service Worker, manifest, asset path, dan strategi update PWA.
-- Mempertahankan integrasi Supabase, WhatsApp Cloud API, Realtime, dan Push Notification yang sudah ada.
-
-Upgrade framework tidak otomatis menyediakan backend. Supabase project, database, Edge Functions, secrets, serta konfigurasi Meta tetap harus disiapkan secara terpisah.
+Fork tidak membutuhkan Supabase MCP, Supabase connector ChatGPT, atau akses ke project pemilik. Semua SQL, source function, dan instruksi konfigurasi tersedia di repository.
 
 ## Dokumentasi
+Mulai dari [Getting Started](docs/01-GETTING-STARTED.md).
+- [Supabase Connection](docs/02-SUPABASE-CONNECTION.md)
+- [Database Setup](docs/03-DATABASE-SETUP.md)
+- [Edge Functions](docs/04-EDGE-FUNCTIONS.md)
+- [WhatsApp Cloud API](docs/05-WHATSAPP-CLOUD-API.md)
+- [Push Notification](docs/06-PUSH-NOTIFICATION.md)
+- [GitHub Pages](docs/07-GITHUB-PAGES.md)
+- [Security](docs/08-SECURITY.md)
+- [Troubleshooting](docs/09-TROUBLESHOOTING.md)
 
-- [Panduan Supabase untuk fork / self-hosted](docs/SUPABASE.md)
-- [GitHub Pages](https://docs.github.com/pages)
-- [React](https://react.dev/)
-- [Vite](https://vite.dev/)
+## Security
+Jangan memasukkan Supabase Secret/Service Role Key, WhatsApp Access Token, App Secret, database password, atau VAPID private key ke frontend/Git. Aplikasi saat ini no-login; tabel pesan dapat dibaca publik dan beberapa endpoint belum memiliki autentikasi admin. Baca [Security](docs/08-SECURITY.md) sebelum penggunaan produksi.
 
-## Catatan
-
-- Gunakan Supabase project dan kredensial WhatsApp Cloud API milik Anda sendiri.
-- Jangan pernah menaruh Supabase secret/service-role key, WhatsApp Access Token, App Secret, atau VAPID private key di frontend maupun repository publik.
-- Lakukan peninjauan akses dan keamanan backend sebelum membuka aplikasi untuk penggunaan publik.
+## Source of truth
+- `config/supabase.js`: konfigurasi Supabase frontend dan Service Worker.
+- `supabase/migrations/`: seluruh database schema, RLS, grants, Realtime, VAPID RPC.
+- `supabase/functions/`: lima Edge Functions.
+- `supabase/config.toml`: konfigurasi CLI.

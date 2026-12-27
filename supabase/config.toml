@@ -1,0 +1,16 @@
+project_id = "whatsmistank"
+
+[functions.whatsmistank-whatsapp-send-messages]
+verify_jwt = false
+
+[functions.whatsmistank-whatsapp-webhook]
+verify_jwt = false
+
+[functions.whatsmistank-push]
+verify_jwt = false
+
+[functions.whatsmistank-interactive-reply]
+verify_jwt = false
+
+[functions.whatsmistank-media]
+verify_jwt = false

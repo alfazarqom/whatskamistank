@@ -8,6 +8,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <title>WhatsMistank</title>
+  <script src="./config/supabase.js"></script>
   <script src="https://cdn.tailwindcss.com" onerror="window.__whatsmistankDependencyErrors=(window.__whatsmistankDependencyErrors||[]).concat('Tailwind CSS')"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__whatsmistankDependencyErrors=(window.__whatsmistankDependencyErrors||[]).concat('Supabase JS')"></script>
   <style>
@@ -275,8 +276,17 @@
     if (["+", "=", "-", "_", "0"].includes(event.key)) blockZoomGesture(event);
   }, { capture: true });
 
-  const SUPABASE_URL = "https://mvwflakurihhakdrlteg.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_nGBEVnx4ZFHEe-ne3SzeOw_y3Lpt4nd";
+  const supabaseConfig = window.WHATSMISTANK_SUPABASE_CONFIG || {};
+  const SUPABASE_URL = String(supabaseConfig.url || "").replace(/\/+$/, "");
+  const SUPABASE_KEY = String(supabaseConfig.publishableKey || "");
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(SUPABASE_URL) ||
+      !SUPABASE_KEY || SUPABASE_KEY.includes("YOUR_SUPABASE")) {
+    $("app").style.display = "none";
+    const notice = $("dependency-status");
+    notice.style.display = "block";
+    notice.textContent = "Konfigurasi Supabase belum diisi. Fork repository, lalu isi Project URL dan Publishable Key Anda di config/supabase.js.";
+    return;
+  }
   const SEND_URL = SUPABASE_URL + "/functions/v1/whatsmistank-whatsapp-send-messages";
   const PUSH_URL = SUPABASE_URL + "/functions/v1/whatsmistank-push";
   const MEDIA_URL = SUPABASE_URL + "/functions/v1/whatsmistank-media";

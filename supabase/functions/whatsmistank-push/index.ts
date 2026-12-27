@@ -46,7 +46,7 @@ async function loadVapidConfig(admin:any){
  const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
  const jwk=await crypto.subtle.exportKey("jwk",pair.privateKey);if(!jwk.x||!jwk.y||!jwk.d)throw new Error("Unable to generate VAPID keys");
  const publicKey=bytesToB64url(concatBytes(new Uint8Array([4]),b64urlToBytes(jwk.x),b64urlToBytes(jwk.y)));
- const {data:saved,error:saveError}=await admin.rpc("whatsmistank_vapid_config",{p_public:publicKey,p_private:jwk.d,p_subject:"https://github.com/alfazarqom/whatskamistank"});
+ const {data:saved,error:saveError}=await admin.rpc("whatsmistank_vapid_config",{p_public:publicKey,p_private:jwk.d,p_subject:(Deno.env.get("WHATS_MISTANK_VAPID_SUBJECT") || Deno.env.get("SUPABASE_URL") || "")});
  if(saveError||!saved?.whatsmistank_vapid_public_key||!saved?.whatsmistank_vapid_private_key)throw new Error("Unable to initialize VAPID configuration");
  return saved;
 }
