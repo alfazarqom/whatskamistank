@@ -1,11 +1,11 @@
-importScripts("./config/supabase.js");
+importScripts("./config/supabase.js?v=49b2f87d12feec7c44b463ddb927949448d3fdfb");
 
 const SUPABASE_CONFIG = self.WHATSMISTANK_SUPABASE_CONFIG || {};
 const SUPABASE_URL = String(SUPABASE_CONFIG.url || "").replace(/\/+$/, "");
 const SUPABASE_KEY = String(SUPABASE_CONFIG.publishableKey || "");
 const PUSH_ENDPOINT = SUPABASE_URL ? SUPABASE_URL + "/functions/v1/whatsmistank-push" : "";
 
-const CACHE = "whatsmistank-shell-v6";
+const CACHE = "whatsmistank-shell-v7";
 const EXTERNAL_ASSETS = [
   "https://cdn.tailwindcss.com/",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
@@ -13,7 +13,7 @@ const EXTERNAL_ASSETS = [
 const SHELL = [
   "./",
   "./index.html",
-  "./config/supabase.js",
+  "./config/supabase.js?v=49b2f87d12feec7c44b463ddb927949448d3fdfb",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
