@@ -14,7 +14,8 @@ test("frontend and Service Worker share one valid public Supabase config", async
   assert.doesNotMatch(config, /YOUR_PROJECT_REF|YOUR_SUPABASE_PUBLISHABLE_KEY|service_role|sb_secret_/i);
   assert.ok(html.includes("./config/supabase.js"));
   assert.match(html, /WHATSMISTANK_SUPABASE_CONFIG/);
-  assert.ok(worker.includes('importScripts("./config/supabase.js")'));
+  assert.ok(worker.includes('importScripts("./config/supabase.js?v=49b2f87d12feec7c44b463ddb927949448d3fdfb")'));
+  assert.ok(worker.includes('"./config/supabase.js?v=49b2f87d12feec7c44b463ddb927949448d3fdfb"'));
   assert.match(worker, /WHATSMISTANK_SUPABASE_CONFIG/);
   assert.doesNotMatch(html + worker + config, /service_role|sb_secret_/i);
 });
