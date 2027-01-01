@@ -276,6 +276,7 @@
     if (["+", "=", "-", "_", "0"].includes(event.key)) blockZoomGesture(event);
   }, { capture: true });
 
+  const $ = (id) => document.getElementById(id);
   const supabaseConfig = window.WHATSMISTANK_SUPABASE_CONFIG || {};
   const SUPABASE_URL = String(supabaseConfig.url || "").replace(/\/+$/, "");
   const SUPABASE_KEY = String(supabaseConfig.publishableKey || "");
@@ -293,7 +294,6 @@
   const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
   let selectedImage = null;
   let selectedImagePreviewUrl = null;
-  const $ = (id) => document.getElementById(id);
   const dependencyErrors = window.__whatsmistankDependencyErrors || [];
   if (!window.supabase?.createClient) {
     $("app").style.display = "none";
@@ -625,13 +625,49 @@
     navigate("conversation", phone);
     $("message-input").focus();
   }
-  async function loadMessages(){
-    $("connection").textContent="Memuat pesan…";
-    const {data,error}=await client.from("whatsmistank_messages").select("*").order("created_at",{ascending:true}).limit(2000);
-    if(error){$("connection").textContent="Gagal terhubung";toast("Tidak dapat memuat inbox: "+error.message);return;}
-    state.messages=data||[]; $("connection").textContent="Terhubung"; renderList(); renderMessages();
-    const requestedPhone = new URLSearchParams(location.search).get("chat");
-    if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) selectChat(requestedPhone);
+  function messageKey(message) {
+    if (message?.id) return "id:" + message.id;
+    if (message?.wamid) return "wamid:" + message.wamid;
+    return null;
+  }
+  function mergeMessages(messages) {
+    const merged = new Map();
+    for (const message of messages || []) {
+      const key = messageKey(message);
+      if (key) merged.set(key, message);
+    }
+    // Keep Realtime rows received while the initial SELECT was still in flight.
+    for (const message of state.messages) {
+      const key = messageKey(message);
+      if (key) merged.set(key, message);
+    }
+    state.messages = [...merged.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  }
+  let messageLoadSequence = 0;
+  async function loadMessages() {
+    const sequence = ++messageLoadSequence;
+    $("connection").textContent = "Memuat pesan…";
+    try {
+      const { data, error } = await client
+        .from("whatsmistank_messages")
+        .select("*")
+        .order("created_at", { ascending: true })
+        .limit(2000);
+      if (error) throw error;
+      if (sequence !== messageLoadSequence) return;
+      mergeMessages(data || []);
+      $("connection").textContent = realtimeConnected ? "Realtime aktif" : "Pesan dimuat";
+      renderList();
+      renderMessages();
+      const requestedPhone = new URLSearchParams(location.search).get("chat");
+      if (!state.selected && requestedPhone && state.messages.some(m => m.phone_number === requestedPhone)) {
+        selectChat(requestedPhone);
+      }
+    } catch (error) {
+      if (sequence !== messageLoadSequence) return;
+      $("connection").textContent = realtimeConnected ? "Realtime aktif" : "Gagal memuat pesan";
+      toast("Tidak dapat memuat inbox: " + (error?.message || "Kesalahan tidak diketahui"));
+    }
   }
   $("send-welcome").addEventListener("click", async () => {
     if (!state.selected) return;
@@ -740,9 +776,47 @@
     }catch(err){toast(err.message||"Gagal mengirim pesan");}
     finally{$("send").disabled=!state.selected;$("attach-image").disabled=!state.selected;}
   });
-  client.channel("whatsmistank-public-inbox").on("postgres_changes",{event:"*",schema:"public",table:"whatsmistank_messages"},payload=>{
-    const row=payload.new; if(row?.id){const i=state.messages.findIndex(m=>m.id===row.id);if(i>=0)state.messages[i]=row;else state.messages.push(row);renderList();renderMessages();}
-  }).subscribe(status=>{if(status==="SUBSCRIBED")$("connection").textContent="Realtime aktif";});
+  let realtimeConnected = false;
+  let realtimeEverConnected = false;
+  client.channel("whatsmistank-public-inbox")
+    .on("postgres_changes", { event: "*", schema: "public", table: "whatsmistank_messages" }, payload => {
+      if (payload.eventType === "DELETE") {
+        const deletedId = payload.old?.id;
+        if (deletedId) {
+          state.messages = state.messages.filter(message => message.id !== deletedId);
+          renderList();
+          renderMessages();
+        }
+        return;
+      }
+      const row = payload.new;
+      if (!row) return;
+      const key = messageKey(row);
+      if (!key) return;
+      const index = state.messages.findIndex(message => messageKey(message) === key);
+      if (index >= 0) state.messages[index] = row;
+      else state.messages.push(row);
+      state.messages.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      renderList();
+      renderMessages();
+    })
+    .subscribe((status, error) => {
+      if (status === "SUBSCRIBED") {
+        const recovered = realtimeEverConnected && !realtimeConnected;
+        realtimeConnected = true;
+        realtimeEverConnected = true;
+        $("connection").textContent = "Realtime aktif";
+        if (recovered) loadMessages();
+        return;
+      }
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        realtimeConnected = false;
+        $("connection").textContent = status === "CLOSED"
+          ? "Realtime terputus"
+          : "Realtime bermasalah — mencoba menyambungkan…";
+        if (error) console.error("WhatsMistank Realtime:", status, error);
+      }
+    });
   loadMessages();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(async registration => {
