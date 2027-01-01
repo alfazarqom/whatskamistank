@@ -9,12 +9,12 @@ test("frontend and Service Worker share one valid public Supabase config", async
     read("../config/supabase.js"), read("../index.html"), read("../service-worker.js")
   ]);
   assert.match(config, /WHATSMISTANK_SUPABASE_CONFIG/);
-  assert.match(config, /url:\\s*"https:\\/\\/[a-z0-9-]+\\.supabase\\.co"/i);
-  assert.match(config, /publishableKey:\\s*"sb_publishable_[^"]+"/);
+  assert.ok(config.includes('url: "https://') && config.includes('.supabase.co"'));
+  assert.match(config, /publishableKey: "sb_publishable_[^"]+"/);
   assert.doesNotMatch(config, /YOUR_PROJECT_REF|YOUR_SUPABASE_PUBLISHABLE_KEY|service_role|sb_secret_/i);
-  assert.match(html, /\\.\\/config\\/supabase\\.js/);
+  assert.ok(html.includes("./config/supabase.js"));
   assert.match(html, /WHATSMISTANK_SUPABASE_CONFIG/);
-  assert.match(worker, /importScripts\\("\\.\\/config\\/supabase\\.js"\\)/);
+  assert.ok(worker.includes('importScripts("./config/supabase.js")'));
   assert.match(worker, /WHATSMISTANK_SUPABASE_CONFIG/);
   assert.doesNotMatch(html + worker + config, /service_role|sb_secret_/i);
 });
@@ -29,11 +29,11 @@ test("Inbox initializes its DOM helper before validating Supabase configuration"
 
 test("Inbox preserves realtime rows during initial loading and deduplicates messages", async () => {
   const html = await read("../index.html");
-  assert.match(html, /function messageKey\\(message\\)/);
-  assert.match(html, /function mergeMessages\\(messages\\)/);
-  assert.match(html, /mergeMessages\\(data \\|\\| \\[\\]\\)/);
-  assert.match(html, /state\\.messages\\.findIndex\\(message => messageKey\\(message\\) === key\\)/);
-  assert.match(html, /if \\(recovered\\) loadMessages\\(\\)/);
+  assert.ok(html.includes("function messageKey(message)"));
+  assert.ok(html.includes("function mergeMessages(messages)"));
+  assert.ok(html.includes("mergeMessages(data || [])"));
+  assert.ok(html.includes("state.messages.findIndex(message => messageKey(message) === key)"));
+  assert.ok(html.includes("if (recovered) loadMessages();"));
 });
 
 test("migrations bootstrap all five tables and the VAPID RPC", async () => {
